@@ -1,0 +1,86 @@
+"use client";
+import { useEffect, useState } from "react";
+
+interface Props {
+  startedAt: number | null;
+  duration: number; // ms
+  onExpire?: () => void;
+  size?: number;
+}
+
+export default function TimerRing({ startedAt, duration, onExpire, size = 72 }: Props) {
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!startedAt) return;
+    const interval = setInterval(() => {
+      const e = Date.now() - startedAt;
+      setElapsed(e);
+      if (e >= duration) {
+        clearInterval(interval);
+        onExpire?.();
+      }
+    }, 100);
+    return () => clearInterval(interval);
+  }, [startedAt, duration, onExpire]);
+
+  const remaining = Math.max(0, duration - elapsed);
+  const seconds = Math.ceil(remaining / 1000);
+  const fraction = remaining / duration;
+  const urgent = seconds <= 10;
+
+  const r = (size / 2) - 5;
+  const circumference = 2 * Math.PI * r;
+  const offset = circumference * (1 - fraction);
+
+  const ringColor = urgent ? "#FF3B3B" : seconds <= 20 ? "#FFB800" : "#00D4FF";
+
+  return (
+    <div
+      className={`relative flex items-center justify-center ${urgent ? "timer-urgent" : ""}`}
+      style={{ width: size, height: size }}
+    >
+      <svg
+        width={size}
+        height={size}
+        style={{ position: "absolute", transform: "rotate(-90deg)" }}
+      >
+        {/* Track */}
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="#1E2530"
+          strokeWidth={3}
+        />
+        {/* Progress */}
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={ringColor}
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          style={{
+            transition: "stroke-dashoffset 0.1s linear, stroke 0.3s ease",
+            filter: urgent ? `drop-shadow(0 0 6px ${ringColor})` : undefined,
+          }}
+        />
+      </svg>
+      <span
+        className="font-display font-black leading-none"
+        style={{
+          fontSize: size * 0.32,
+          color: ringColor,
+          transition: "color 0.3s ease",
+        }}
+      >
+        {seconds}
+      </span>
+    </div>
+  );
+}

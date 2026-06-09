@@ -1,0 +1,446 @@
+"use client";
+import { useState, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useKillerStore, KillerPlayer } from "@/lib/killerStore";
+import { getPusherClient, EVENTS } from "@/lib/pusherClient";
+
+interface Props {
+  onGameStart: () => void;
+}
+
+function generateRoomCode(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+function generatePlayerId(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+export default function LobbyScreen({ onGameStart }: Props) {
+  const store = useKillerStore();
+  const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
+  const [nameInput, setNameInput] = useState("");
+  const [codeInput, setCodeInput] = useState("");
+  const [joinError, setJoinError] = useState("");
+  const [connecting, setConnecting] = useState(false);
+
+  const createRoom = useCallback(async () => {
+    if (!nameInput.trim()) return;
+    setConnecting(true);
+
+    const code = generateRoomCode();
+    const playerId = generatePlayerId();
+    const hostPlayer: KillerPlayer = {
+      id: playerId,
+      name: nameInput.trim(),
+      lives: 3,
+      isEliminated: false,
+      isTyping: false,
+      isHost: true,
+      isSpectating: false,
+    };
+
+    store.setRoomCode(code);
+    store.setMyPlayerId(playerId);
+    store.setIsHost(true);
+    store.setPlayers([hostPlayer]);
+
+    const pusher = getPusherClient();
+    if (pusher) {
+      const channel = pusher.subscribe(`presence-killer-${code}`);
+      channel.bind("pusher:subscription_succeeded", () => {
+        setConnecting(false);
+        store.setPhase("lobby");
+        setMode("create");
+      });
+      channel.bind("pusher:subscription_error", () => {
+        setConnecting(false);
+        setJoinError("Connection failed. Check Pusher config.");
+      });
+      channel.bind(EVENTS.PLAYER_JOIN, (data: { playerId: string; name: string }) => {
+        store.setPlayers([
+          ...store.players,
+          { id: data.playerId, name: data.name, lives: 3, isEliminated: false, isTyping: false, isHost: false, isSpectating: false },
+        ]);
+        // Broadcast updated state
+        fetch("/api/pusher/trigger", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel: `presence-killer-${code}`,
+            event: EVENTS.GAME_STATE,
+            data: { players: store.players },
+          }),
+        });
+      });
+    } else {
+      // No Pusher — local mode
+      store.setPhase("lobby");
+      setMode("create");
+      setConnecting(false);
+    }
+  }, [nameInput, store]);
+
+  const joinRoom = useCallback(async () => {
+    if (!nameInput.trim() || codeInput.length !== 4) return;
+    setConnecting(true);
+    setJoinError("");
+
+    const code = codeInput.toUpperCase();
+    const playerId = generatePlayerId();
+
+    store.setRoomCode(code);
+    store.setMyPlayerId(playerId);
+    store.setIsHost(false);
+
+    const pusher = getPusherClient();
+    if (pusher) {
+      const channel = pusher.subscribe(`presence-killer-${code}`);
+      channel.bind("pusher:subscription_succeeded", () => {
+        // Announce join
+        fetch("/api/pusher/trigger", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel: `presence-killer-${code}`,
+            event: EVENTS.PLAYER_JOIN,
+            data: { playerId, name: nameInput.trim() },
+          }),
+        });
+        setConnecting(false);
+        store.setPhase("lobby");
+        setMode("join");
+      });
+      channel.bind("pusher:subscription_error", () => {
+        setConnecting(false);
+        setJoinError("Room not found. Check the code and try again.");
+      });
+      channel.bind(EVENTS.GAME_STATE, (data: { players: KillerPlayer[] }) => {
+        store.setPlayers(data.players);
+      });
+      channel.bind(EVENTS.ORDER_REVEAL, () => {
+        store.setPhase("order_reveal");
+        onGameStart();
+      });
+    } else {
+      setConnecting(false);
+      setJoinError("Pusher not configured — cannot join a remote room.");
+    }
+  }, [nameInput, codeInput, store, onGameStart]);
+
+  const addLocalPlayer = () => {
+    if (!nameInput.trim() || store.players.length >= 8) return;
+    const newP: KillerPlayer = {
+      id: generatePlayerId(),
+      name: nameInput.trim(),
+      lives: 3,
+      isEliminated: false,
+      isTyping: false,
+      isHost: false,
+      isSpectating: false,
+    };
+    store.setPlayers([...store.players, newP]);
+    setNameInput("");
+  };
+
+  const removePlayer = (id: string) => {
+    store.setPlayers(store.players.filter((p) => p.id !== id || p.isHost));
+  };
+
+  // ── CHOOSE MODE ──────────────────────────────────────────────────────────
+
+  if (mode === "choose") {
+    return (
+      <div className="flex flex-col items-center justify-center h-full px-6">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
+          <h2 className="font-display font-black text-4xl uppercase text-center mb-2 text-white">Lobby</h2>
+          <p className="text-center font-body text-sm mb-10" style={{ color: "#4A5568" }}>
+            Create a room or join one with a code
+          </p>
+
+          <button
+            className="btn-press w-full py-5 rounded-2xl mb-4 font-display font-black text-2xl uppercase tracking-wide"
+            style={{ background: "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)", color: "#080A0F" }}
+            onClick={() => setMode("create")}
+          >
+            Create Room
+          </button>
+
+          <button
+            className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase tracking-wide"
+            style={{ background: "#161B23", color: "#fff", border: "1px solid #1E2530" }}
+            onClick={() => setMode("join")}
+          >
+            Join Room
+          </button>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // ── JOIN MODE ────────────────────────────────────────────────────────────
+
+  if (mode === "join" && store.phase !== "lobby") {
+    return (
+      <div className="flex flex-col items-center justify-center h-full px-6">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
+          <button className="mb-6 font-body text-sm" style={{ color: "#4A5568" }} onClick={() => setMode("choose")}>
+            ← Back
+          </button>
+          <h2 className="font-display font-black text-4xl uppercase mb-8 text-white">Join Room</h2>
+
+          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Your Name</label>
+          <input
+            className="w-full rounded-2xl px-5 py-4 mb-4 font-body text-white text-lg"
+            style={{ background: "#161B23", border: "1px solid #1E2530" }}
+            placeholder="Enter your name"
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            maxLength={20}
+          />
+
+          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Room Code</label>
+          <input
+            className="w-full rounded-2xl px-5 py-4 mb-6 font-display font-black text-3xl text-center tracking-widest text-white uppercase"
+            style={{ background: "#161B23", border: "1px solid #1E2530" }}
+            placeholder="XXXX"
+            value={codeInput}
+            onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 4))}
+            maxLength={4}
+          />
+
+          {joinError && (
+            <p className="text-center font-body text-sm mb-4" style={{ color: "#FF3B3B" }}>{joinError}</p>
+          )}
+
+          <button
+            className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
+            style={{
+              background: nameInput.trim() && codeInput.length === 4
+                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)"
+                : "#161B23",
+              color: nameInput.trim() && codeInput.length === 4 ? "#080A0F" : "#4A5568",
+              border: "1px solid #1E2530",
+            }}
+            onClick={joinRoom}
+            disabled={connecting || !nameInput.trim() || codeInput.length !== 4}
+          >
+            {connecting ? "Connecting…" : "Join"}
+          </button>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // ── WAITING IN LOBBY (joined, waiting for host) ──────────────────────────
+
+  if (mode === "join" && store.phase === "lobby") {
+    return (
+      <div className="flex flex-col h-full px-6 pt-safe">
+        <div className="flex flex-col items-center pt-16 pb-8">
+          <span className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Waiting for host to start</span>
+          <h2 className="font-display font-black text-5xl uppercase gradient-text">
+            {store.roomCode}
+          </h2>
+        </div>
+        <PlayerList players={store.players} canRemove={false} />
+        <div className="mt-auto pb-8 text-center">
+          <p className="font-body text-xs" style={{ color: "#4A5568" }}>⚽ Get ready to play…</p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── CREATE MODE — name entry before room exists ──────────────────────────
+
+  if (mode === "create" && store.phase !== "lobby") {
+    return (
+      <div className="flex flex-col items-center justify-center h-full px-6">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
+          <button className="mb-6 font-body text-sm" style={{ color: "#4A5568" }} onClick={() => setMode("choose")}>
+            ← Back
+          </button>
+          <h2 className="font-display font-black text-4xl uppercase mb-8 text-white">Create Room</h2>
+
+          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Your Name (Host)</label>
+          <input
+            className="w-full rounded-2xl px-5 py-4 mb-6 font-body text-white text-lg"
+            style={{ background: "#161B23", border: "1px solid #1E2530" }}
+            placeholder="Enter your name"
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            maxLength={20}
+            onKeyDown={(e) => e.key === "Enter" && createRoom()}
+          />
+
+          <button
+            className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
+            style={{
+              background: nameInput.trim()
+                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)"
+                : "#161B23",
+              color: nameInput.trim() ? "#080A0F" : "#4A5568",
+              border: "1px solid #1E2530",
+            }}
+            onClick={createRoom}
+            disabled={connecting || !nameInput.trim()}
+          >
+            {connecting ? "Creating…" : "Create"}
+          </button>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // ── HOST LOBBY ────────────────────────────────────────────────────────────
+
+  return (
+    <div className="flex flex-col h-full px-6">
+      {/* Room code header */}
+      <div
+        className="flex items-center justify-between pt-12 pb-6"
+      >
+        <div>
+          <p className="font-body text-xs uppercase tracking-widest mb-1" style={{ color: "#4A5568" }}>Room Code</p>
+          <h2 className="font-display font-black text-5xl uppercase gradient-text leading-none">{store.roomCode}</h2>
+        </div>
+        <div
+          className="rounded-2xl px-4 py-3 text-center"
+          style={{ background: "#161B23", border: "1px solid #1E2530" }}
+        >
+          <p className="font-display font-black text-3xl text-white leading-none">{store.players.length}</p>
+          <p className="font-body text-xs mt-1" style={{ color: "#4A5568" }}>/ 8</p>
+        </div>
+      </div>
+
+      <p className="font-body text-xs mb-6" style={{ color: "#4A5568" }}>
+        Share the code — friends join on their own device
+      </p>
+
+      {/* Player list */}
+      <div className="flex-1 scroll-area">
+        <PlayerList
+          players={store.players}
+          canRemove={true}
+          onRemove={removePlayer}
+          myId={store.myPlayerId}
+        />
+
+        {/* Add local player (for same-device play) */}
+        {!store.pusherConfigured && store.players.length < 8 && (
+          <div className="mt-4">
+            <p className="font-body text-xs mb-2 uppercase tracking-widest" style={{ color: "#4A5568" }}>
+              Add player (local)
+            </p>
+            <div className="flex gap-2">
+              <input
+                className="flex-1 rounded-xl px-4 py-3 font-body text-white text-sm"
+                style={{ background: "#161B23", border: "1px solid #1E2530" }}
+                placeholder="Player name"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addLocalPlayer()}
+              />
+              <button
+                className="btn-press px-4 py-3 rounded-xl font-body font-bold text-sm"
+                style={{ background: "#00D4FF", color: "#080A0F" }}
+                onClick={addLocalPlayer}
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Start button */}
+      <div className="pb-10 pt-4">
+        <button
+          className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase tracking-wide"
+          style={{
+            background: store.players.length >= 2
+              ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)"
+              : "#161B23",
+            color: store.players.length >= 2 ? "#080A0F" : "#4A5568",
+            border: store.players.length >= 2 ? "none" : "1px solid #1E2530",
+          }}
+          onClick={store.players.length >= 2 ? onGameStart : undefined}
+          disabled={store.players.length < 2}
+        >
+          {store.players.length < 2 ? "Need 2+ players" : `Start Game ⚽`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PlayerList({
+  players,
+  canRemove,
+  onRemove,
+  myId,
+}: {
+  players: KillerPlayer[];
+  canRemove: boolean;
+  onRemove?: (id: string) => void;
+  myId?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <AnimatePresence>
+        {players.map((p, i) => (
+          <motion.div
+            key={p.id}
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 16 }}
+            transition={{ delay: i * 0.05 }}
+            className="flex items-center justify-between rounded-2xl px-4 py-3"
+            style={{
+              background: "#161B23",
+              border: p.id === myId ? "1px solid rgba(0,212,255,0.3)" : "1px solid #1E2530",
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className="w-8 h-8 rounded-full flex items-center justify-center font-display font-black text-sm"
+                style={{
+                  background: p.isHost ? "rgba(0,212,255,0.15)" : "#1E2530",
+                  color: p.isHost ? "#00D4FF" : "#4A5568",
+                }}
+              >
+                {i + 1}
+              </div>
+              <div>
+                <p className="font-body font-semibold text-sm text-white">{p.name}</p>
+                {p.isHost && (
+                  <p className="font-body text-xs" style={{ color: "#00D4FF" }}>Host</p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              {/* Lives */}
+              <div className="flex gap-1">
+                {Array.from({ length: 3 }).map((_, li) => (
+                  <span key={li} style={{ fontSize: "12px", opacity: li < p.lives ? 1 : 0.2 }}>❤️</span>
+                ))}
+              </div>
+              {canRemove && !p.isHost && onRemove && (
+                <button
+                  onClick={() => onRemove(p.id)}
+                  className="w-6 h-6 rounded-full flex items-center justify-center font-body text-xs"
+                  style={{ background: "#1E2530", color: "#4A5568" }}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
