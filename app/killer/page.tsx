@@ -398,20 +398,13 @@ export default function KillerPage() {
   // ── Phase router ──────────────────────────────────────────────────────────
   return (
     <div className="h-full flex flex-col" style={{ height: "100dvh" }}>
-      {store.phase === "home" && (
-        <HomeScreen
-          onStart={() => store.setPhase("db_loading")}
-          pusherConfigured={store.pusherConfigured}
-        />
-      )}
-
       {store.phase === "db_loading" && (
         <DatabaseLoader
-          onLoaded={() => store.setPhase("lobby")}
+          onLoaded={() => store.setPhase("home")}
         />
       )}
 
-      {(store.phase === "lobby" || store.phase === "home") && store.phase === "lobby" && (
+      {(store.phase === "home" || store.phase === "lobby") && (
         <LobbyScreen onGameStart={handleStartGame} />
       )}
 

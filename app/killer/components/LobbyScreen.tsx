@@ -77,7 +77,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
         });
       });
     } else {
-      // No Pusher — local mode
+      // No Pusher — local mode, go straight to host lobby
       store.setPhase("lobby");
       setMode("create");
       setConnecting(false);
@@ -156,10 +156,21 @@ export default function LobbyScreen({ onGameStart }: Props) {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
-          <h2 className="font-display font-black text-4xl uppercase text-center mb-2 text-white">Lobby</h2>
-          <p className="text-center font-body text-sm mb-10" style={{ color: "#4A5568" }}>
-            Create a room or join one with a code
-          </p>
+          <div className="text-center mb-8">
+            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: "clamp(48px, 13vw, 80px)", letterSpacing: "-0.02em" }}>
+              <span className="gradient-text">PREM</span>
+              <br />
+              <span style={{ color: "#fff" }}>KILLER</span>
+            </h1>
+            <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "#4A5568" }}>
+              Last man standing · Premier League trivia
+            </p>
+          </div>
+          {!store.pusherConfigured && (
+            <div className="mb-6 rounded-2xl p-4" style={{ background: "rgba(255,184,0,0.08)", border: "1px solid rgba(255,184,0,0.25)" }}>
+              <p className="text-center font-body text-sm" style={{ color: "#FFB800" }}>⚠️ Pusher not configured — add env vars to Vercel</p>
+            </div>
+          )}
 
           <button
             className="btn-press w-full py-5 rounded-2xl mb-4 font-display font-black text-2xl uppercase tracking-wide"
