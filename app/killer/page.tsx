@@ -11,186 +11,172 @@ import OrderReveal from "./components/OrderReveal";
 import GameScreen from "./components/GameScreen";
 import WinnerScreen from "./components/WinnerScreen";
 
+// ── Broadcast helper — always reads roomCode fresh ────────────────────────────
+async function broadcast(event: string, data: unknown) {
+  const { roomCode } = useKillerStore.getState();
+  if (!roomCode) return;
+  try {
+    await fetch("/api/pusher/trigger", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel: `killer-${roomCode}`, event, data }),
+    });
+  } catch (e) {
+    console.error("broadcast failed", e);
+  }
+}
+
+// ── Begin a turn — reads ALL state fresh ─────────────────────────────────────
+let timerHandle: ReturnType<typeof setTimeout> | null = null;
+
+function beginTurn(turnIndex: number, round: number) {
+  const { players } = useKillerStore.getState();
+  const activePlayers = players.filter((p) => !p.isEliminated);
+  if (activePlayers.length <= 1) {
+    console.warn("beginTurn: not enough active players", activePlayers.length);
+    return;
+  }
+
+  const wrappedIndex = turnIndex % activePlayers.length;
+  const activePlayerId = activePlayers[wrappedIndex].id;
+
+  const difficulty = Math.min(Math.ceil(round / 2), 8);
+  const question = generateQuestion(difficulty);
+
+  console.log("[beginTurn]", { turnIndex, round, wrappedIndex, activePlayerId, difficulty, q: question.description, answerCount: question.answerCount });
+
+  const timerStartedAt = Date.now();
+
+  useKillerStore.setState({
+    currentQuestion: question,
+    currentTurnIndex: wrappedIndex,
+    turnActive: true,
+    timerStartedAt,
+    myAnswer: "",
+  });
+
+  broadcast(EVENTS.QUESTION_START, {
+    activePlayerId,
+    question: {
+      description: question.description,
+      answerCount: question.answerCount,
+      difficulty: question.difficulty,
+    },
+    turnIndex: wrappedIndex,
+    round,
+    timerStartedAt,
+    timerDuration: 30000,
+  });
+
+  if (timerHandle) clearTimeout(timerHandle);
+  timerHandle = setTimeout(() => {
+    handleAnswerResult(activePlayerId, "", false, true, question);
+  }, 30500);
+}
+
+// ── Process an answer — reads ALL state fresh ─────────────────────────────────
+function handleAnswerResult(
+  playerId: string,
+  answer: string,
+  correct: boolean,
+  timedOut = false,
+  questionOverride?: ReturnType<typeof generateQuestion>
+) {
+  if (timerHandle) clearTimeout(timerHandle);
+
+  const state = useKillerStore.getState();
+  if (!state.turnActive) {
+    console.warn("handleAnswerResult called but turnActive=false, ignoring");
+    return;
+  }
+
+  useKillerStore.setState({ turnActive: false });
+
+  const question = questionOverride ?? state.currentQuestion!;
+  const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
+
+  const updatedPlayers = state.players.map((p) => {
+    if (p.id !== playerId) return p;
+    const newLives = correct ? p.lives : p.lives - 1;
+    const isEliminated = newLives <= 0;
+    return { ...p, lives: Math.max(0, newLives), isEliminated, isSpectating: isEliminated };
+  });
+
+  useKillerStore.setState({ players: updatedPlayers });
+
+  const player = updatedPlayers.find((p) => p.id === playerId)!;
+
+  console.log("[handleAnswerResult]", { playerId, correct, timedOut, remainingLives: player.lives, isEliminated: player.isEliminated });
+
+  broadcast(EVENTS.ANSWER_RESULT, {
+    playerId,
+    playerName: player.name,
+    correct,
+    answer,
+    remainingLives: player.lives,
+    isEliminated: player.isEliminated,
+    sampleAnswers,
+    timedOut,
+    lifeChange: correct ? 0 : -1,
+  });
+
+  if (player.isEliminated) {
+    broadcast(EVENTS.PLAYER_ELIMINATED, { playerId, playerName: player.name });
+  }
+
+  const remaining = updatedPlayers.filter((p) => !p.isEliminated);
+  if (remaining.length === 1) {
+    useKillerStore.setState({ winner: remaining[0], phase: "game_over" });
+    broadcast(EVENTS.GAME_OVER, { winner: remaining[0] });
+    return;
+  }
+
+  setTimeout(() => {
+    const fresh = useKillerStore.getState();
+    const activePlayers = updatedPlayers.filter((p) => !p.isEliminated);
+    const currentActualIdx = activePlayers.findIndex((p) => p.id === playerId);
+    const nextIdx = (currentActualIdx + 1) % activePlayers.length;
+    const totalTurns = fresh.currentTurnIndex + 1;
+    const newRound = totalTurns > 0 && totalTurns % activePlayers.length === 0
+      ? fresh.round + 1
+      : fresh.round;
+    if (newRound !== fresh.round) useKillerStore.setState({ round: newRound });
+    beginTurn(nextIdx, newRound);
+  }, 3500);
+}
+
+// ── React component ───────────────────────────────────────────────────────────
 export default function KillerPage() {
   const store = useKillerStore();
   const [pusherChannel, setPusherChannel] = useState<Channel | null>(null);
   const [dbReady, setDbReady] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ── Load DB on mount ──────────────────────────────────────────────────────
+  // Load DB on mount
   useEffect(() => {
-    store.setPusherConfigured(isPusherConfigured());
+    useKillerStore.setState({ pusherConfigured: isPusherConfigured() });
     loadPlayers()
-      .then(() => setDbReady(true))
+      .then((players) => {
+        console.log("[DB] loaded", players.length, "players");
+        setDbReady(true);
+      })
       .catch((e) => console.error("DB load failed", e));
   }, []);
 
-  // ── Subscribe to Pusher when room code is set ─────────────────────────────
+  // Subscribe to Pusher when room code set
   useEffect(() => {
-    if (!store.roomCode) return;
+    const { roomCode } = useKillerStore.getState();
+    if (!roomCode) return;
     const pusher = getPusherClient();
     if (!pusher) return;
-
-    const channelName = `killer-${store.roomCode}`;
-    const ch = pusher.subscribe(channelName);
+    const ch = pusher.subscribe(`killer-${roomCode}`);
     setPusherChannel(ch);
-
     return () => {
-      pusher.unsubscribe(channelName);
+      pusher.unsubscribe(`killer-${roomCode}`);
       setPusherChannel(null);
     };
   }, [store.roomCode]);
 
-  // ── Host-side broadcast helper ────────────────────────────────────────────
-  const broadcast = useCallback(
-    async (event: string, data: unknown) => {
-      if (!store.roomCode) return;
-      await fetch("/api/pusher/trigger", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channel: `killer-${store.roomCode}`,
-          event,
-          data,
-        }),
-      });
-    },
-    [store.roomCode]
-  );
-
-  // ── Host: begin a turn ────────────────────────────────────────────────────
-  const beginTurn = useCallback(
-    (turnIndex: number, round: number) => {
-      // Use getState() to always read fresh values — avoids stale closure bugs
-      const { players } = useKillerStore.getState();
-      const activePlayers = players.filter((p) => !p.isEliminated);
-      if (activePlayers.length <= 1) return;
-
-      const wrappedIndex = turnIndex % activePlayers.length;
-      const activePlayerId = activePlayers[wrappedIndex].id;
-
-      const difficulty = Math.min(Math.ceil(round / 2), 8);
-      const question = generateQuestion(difficulty);
-
-      // Set state directly
-      useKillerStore.setState({
-        currentQuestion: question,
-        currentTurnIndex: wrappedIndex,
-        turnActive: true,
-        timerStartedAt: Date.now(),
-        myAnswer: "",
-      });
-
-      const timerStartedAt = Date.now();
-
-      broadcast(EVENTS.QUESTION_START, {
-        activePlayerId,
-        question: {
-          description: question.description,
-          answerCount: question.answerCount,
-          difficulty: question.difficulty,
-        },
-        turnIndex: wrappedIndex,
-        round,
-        timerStartedAt,
-        timerDuration: 30000,
-      });
-
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        handleAnswerResult(activePlayerId, "", false, true, question);
-      }, 30500);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [broadcast]
-  );
-
-  // ── Host: process an answer ───────────────────────────────────────────────
-  const handleAnswerResult = useCallback(
-    (
-      playerId: string,
-      answer: string,
-      correct: boolean,
-      timedOut = false,
-      questionOverride?: ReturnType<typeof generateQuestion>
-    ) => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-
-      // Always read fresh state
-      const state = useKillerStore.getState();
-      if (!state.turnActive) return;
-
-      useKillerStore.setState({ turnActive: false });
-
-      const question = questionOverride ?? state.currentQuestion!;
-      const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
-
-      const updatedPlayers = state.players.map((p) => {
-        if (p.id !== playerId) return p;
-        const newLives = correct ? p.lives : p.lives - 1;
-        const isEliminated = newLives <= 0;
-        return { ...p, lives: Math.max(0, newLives), isEliminated, isSpectating: isEliminated };
-      });
-
-      useKillerStore.setState({ players: updatedPlayers });
-
-      const player = updatedPlayers.find((p) => p.id === playerId)!;
-      const isEliminated = player.isEliminated;
-
-      broadcast(EVENTS.ANSWER_RESULT, {
-        playerId,
-        playerName: player.name,
-        correct,
-        answer,
-        remainingLives: player.lives,
-        isEliminated,
-        sampleAnswers,
-        timedOut,
-        lifeChange: correct ? 0 : -1,
-      });
-
-      if (isEliminated) {
-        broadcast(EVENTS.PLAYER_ELIMINATED, { playerId, playerName: player.name });
-      }
-
-      const remaining = updatedPlayers.filter((p) => !p.isEliminated);
-      if (remaining.length === 1) {
-        useKillerStore.setState({ winner: remaining[0], phase: "game_over" });
-        broadcast(EVENTS.GAME_OVER, { winner: remaining[0] });
-        return;
-      }
-
-      setTimeout(() => {
-        const freshState = useKillerStore.getState();
-        const activePlayers = updatedPlayers.filter((p) => !p.isEliminated);
-        const currentActualIdx = activePlayers.findIndex((p) => p.id === playerId);
-        const nextIdx = (currentActualIdx + 1) % activePlayers.length;
-
-        const totalTurns = freshState.currentTurnIndex + 1;
-        const newRound =
-          totalTurns > 0 && totalTurns % activePlayers.length === 0
-            ? freshState.round + 1
-            : freshState.round;
-
-        if (newRound !== freshState.round) useKillerStore.setState({ round: newRound });
-        beginTurn(nextIdx, newRound);
-      }, 3500);
-    },
-    [broadcast, beginTurn]
-  );
-
-  // ── Host: submit answer ───────────────────────────────────────────────────
-  const submitAnswer = useCallback(
-    (playerId: string, answer: string) => {
-      const state = useKillerStore.getState();
-      if (!state.isHost || !state.turnActive || !state.currentQuestion) return;
-      const correct = validateAnswer(state.currentQuestion, answer);
-      handleAnswerResult(playerId, answer, correct, false);
-    },
-    [handleAnswerResult]
-  );
-
-  // ── Pusher listeners for non-host clients ─────────────────────────────────
+  // Non-host: receive events from host
   useEffect(() => {
     if (!pusherChannel || store.isHost) return;
 
@@ -201,168 +187,177 @@ export default function KillerPage() {
       round: number;
       timerStartedAt: number;
     }) => {
-      store.setCurrentQuestion({
-        description: data.question.description,
-        answers: [],
-        difficulty: data.question.difficulty,
-        answerCount: data.question.answerCount,
+      console.log("[client] QUESTION_START", data);
+      useKillerStore.setState({
+        currentQuestion: {
+          description: data.question.description,
+          answers: [],
+          difficulty: data.question.difficulty,
+          answerCount: data.question.answerCount,
+        },
+        currentTurnIndex: data.turnIndex,
+        round: data.round,
+        turnActive: true,
+        timerStartedAt: data.timerStartedAt,
+        myAnswer: "",
       });
-      store.setCurrentTurnIndex(data.turnIndex);
-      store.setRound(data.round);
-      store.setTurnActive(true);
-      useKillerStore.setState({ timerStartedAt: data.timerStartedAt });
     });
 
     pusherChannel.bind(EVENTS.ANSWER_RESULT, (data: {
       playerId: string;
-      remainingLives: number;
-      isEliminated: boolean;
+      playerName: string;
       correct: boolean;
       answer: string;
+      remainingLives: number;
+      isEliminated: boolean;
       lifeChange: number;
+      sampleAnswers: string[];
     }) => {
-      store.setTurnActive(false);
-      store.setLastResult({
-        playerId: data.playerId,
-        playerName: store.players.find(p => p.id === data.playerId)?.name ?? "",
-        correct: data.correct,
-        answer: data.answer,
-        lifeChange: data.lifeChange,
-      });
-      const updated = store.players.map((p) =>
-        p.id === data.playerId
-          ? { ...p, lives: data.remainingLives, isEliminated: data.isEliminated, isSpectating: data.isEliminated }
-          : p
-      );
-      store.setPlayers(updated);
+      useKillerStore.setState({ turnActive: false });
+      useKillerStore.setState((s) => ({
+        players: s.players.map((p) =>
+          p.id === data.playerId
+            ? { ...p, lives: data.remainingLives, isEliminated: data.isEliminated, isSpectating: data.isEliminated }
+            : p
+        ),
+        lastResult: {
+          playerId: data.playerId,
+          playerName: data.playerName,
+          correct: data.correct,
+          answer: data.answer,
+          lifeChange: data.lifeChange,
+        },
+      }));
     });
 
-    pusherChannel.bind(EVENTS.GAME_STATE, (data: { players: typeof store.players }) => {
-      if (data.players) store.setPlayers(data.players);
+    pusherChannel.bind(EVENTS.GAME_STATE, (data: { players?: typeof store.players }) => {
+      if (data.players) useKillerStore.setState({ players: data.players });
     });
 
     pusherChannel.bind(EVENTS.GAME_OVER, (data: { winner: typeof store.winner }) => {
-      store.setWinner(data.winner);
-      store.setPhase("game_over");
+      useKillerStore.setState({ winner: data.winner, phase: "game_over" });
     });
 
-    pusherChannel.bind(EVENTS.ORDER_REVEAL, (data: {
-      order: string[];
-      players: typeof store.players;
-    }) => {
-      store.setTurnOrder(data.order);
-      store.setPlayers(data.players);
-      store.setPhase("order_reveal");
+    pusherChannel.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: typeof store.players }) => {
+      useKillerStore.setState({ turnOrder: data.order, players: data.players, phase: "order_reveal" });
     });
 
     return () => { pusherChannel.unbind_all(); };
-  }, [pusherChannel, store]);
+  }, [pusherChannel, store.isHost]);
 
-  // ── Host: listen for client events ───────────────────────────────────────
+  // Host: receive client events
   useEffect(() => {
     if (!pusherChannel || !store.isHost) return;
 
     pusherChannel.bind(EVENTS.SUBMIT_ANSWER, (data: { playerId: string; answer: string }) => {
-      submitAnswer(data.playerId, data.answer);
+      const state = useKillerStore.getState();
+      if (!state.turnActive || !state.currentQuestion) return;
+      const correct = validateAnswer(state.currentQuestion, data.answer);
+      handleAnswerResult(data.playerId, data.answer, correct);
     });
 
     pusherChannel.bind(EVENTS.TYPING_START, (data: { playerId: string }) => {
-      const updated = store.players.map((p) =>
-        p.id === data.playerId ? { ...p, isTyping: true } : p
-      );
-      store.setPlayers(updated);
-      broadcast(EVENTS.GAME_STATE, { players: updated });
+      useKillerStore.setState((s) => ({
+        players: s.players.map((p) => p.id === data.playerId ? { ...p, isTyping: true } : p),
+      }));
     });
 
     pusherChannel.bind(EVENTS.TYPING_STOP, (data: { playerId: string }) => {
-      const updated = store.players.map((p) =>
-        p.id === data.playerId ? { ...p, isTyping: false } : p
-      );
-      store.setPlayers(updated);
+      useKillerStore.setState((s) => ({
+        players: s.players.map((p) => p.id === data.playerId ? { ...p, isTyping: false } : p),
+      }));
     });
 
     pusherChannel.bind(EVENTS.PLAYER_JOIN, (data: { playerId: string; name: string }) => {
-      const existing = store.players.find((p) => p.id === data.playerId);
-      if (!existing) {
-        const updated = [
-          ...store.players,
-          { id: data.playerId, name: data.name, lives: 3, isEliminated: false, isTyping: false, isHost: false, isSpectating: false },
-        ];
-        store.setPlayers(updated);
-        broadcast(EVENTS.GAME_STATE, { players: updated });
-      }
+      const state = useKillerStore.getState();
+      if (state.players.find((p) => p.id === data.playerId)) return;
+      const updated = [...state.players, {
+        id: data.playerId, name: data.name, lives: 3,
+        isEliminated: false, isTyping: false, isHost: false, isSpectating: false,
+      }];
+      useKillerStore.setState({ players: updated });
+      broadcast(EVENTS.GAME_STATE, { players: updated });
     });
 
     return () => { pusherChannel.unbind_all(); };
-  }, [pusherChannel, store, submitAnswer, broadcast]);
+  }, [pusherChannel, store.isHost]);
 
-  // ── Start game handler ────────────────────────────────────────────────────
+  // Start game
   const handleStartGame = useCallback(() => {
-    const activePlayers = store.players.filter((p) => !p.isEliminated);
+    const { players } = useKillerStore.getState();
+    const activePlayers = players.filter((p) => !p.isEliminated);
     const shuffled = [...activePlayers].sort(() => Math.random() - 0.5);
     const order = shuffled.map((p) => p.id);
 
-    store.setTurnOrder(order);
-    store.setRound(1);
-    store.setCurrentTurnIndex(0);
-    store.setEightBallAvailable(false); // 8-ball disabled for now
+    useKillerStore.setState({
+      turnOrder: order,
+      round: 1,
+      currentTurnIndex: 0,
+      eightBallAvailable: false,
+      phase: "order_reveal",
+    });
 
-    broadcast(EVENTS.ORDER_REVEAL, { order, players: store.players });
-    store.setPhase("order_reveal");
-  }, [store, broadcast]);
+    broadcast(EVENTS.ORDER_REVEAL, { order, players });
+  }, []);
 
-  // ── After order reveal, begin first turn ──────────────────────────────────
+  // After order reveal
   const handleOrderRevealDone = useCallback(() => {
-    store.setPhase("playing");
-    if (store.isHost) {
-      setTimeout(() => beginTurn(0, 1), 500);
+    const { isHost } = useKillerStore.getState();
+    useKillerStore.setState({ phase: "playing" });
+    if (isHost) {
+      console.log("[host] order reveal done — starting first turn");
+      setTimeout(() => beginTurn(0, 1), 600);
     }
-  }, [store, beginTurn]);
+  }, []);
 
-  // ── Play again ────────────────────────────────────────────────────────────
+  // Play again
   const handlePlayAgain = useCallback(() => {
-    store.setPlayers(
-      store.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false }))
-    );
-    store.setWinner(null);
-    store.setCurrentQuestion(null);
-    store.setTurnActive(false);
-    store.setEightBallAvailable(false);
-    store.setEightBallQuestion(null);
-    store.setLastResult(null);
-    store.setPhase("lobby");
-  }, [store]);
+    useKillerStore.setState((s) => ({
+      players: s.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false })),
+      winner: null,
+      currentQuestion: null,
+      turnActive: false,
+      eightBallAvailable: false,
+      eightBallQuestion: null,
+      lastResult: null,
+      phase: "lobby",
+    }));
+  }, []);
 
-  // ── DB loading screen ─────────────────────────────────────────────────────
+  // Submit answer (host validates directly; non-host sends via Pusher)
+  const handleSubmitAnswer = useCallback((playerId: string, answer: string) => {
+    const state = useKillerStore.getState();
+    if (!state.isHost || !state.turnActive || !state.currentQuestion) return;
+    const correct = validateAnswer(state.currentQuestion, answer);
+    handleAnswerResult(playerId, answer, correct);
+  }, []);
+
+  // DB loading screen
   if (!dbReady) {
     return (
-      <div className="flex flex-col items-center justify-center h-full px-8" style={{ height: "100dvh" }}>
+      <div className="flex flex-col items-center justify-center px-8" style={{ height: "100dvh" }}>
         <p className="font-display font-black text-4xl uppercase gradient-text mb-6">PREM KILLER</p>
         <p className="font-body text-sm" style={{ color: "#4A5568" }}>Loading player database…</p>
       </div>
     );
   }
 
-  // ── Phase router ──────────────────────────────────────────────────────────
   return (
-    <div className="h-full flex flex-col" style={{ height: "100dvh" }}>
+    <div style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
       {(store.phase === "home" || store.phase === "lobby") && (
         <LobbyScreen onGameStart={handleStartGame} />
       )}
-
       {store.phase === "order_reveal" && (
         <OrderReveal onDone={handleOrderRevealDone} />
       )}
-
       {store.phase === "playing" && (
         <GameScreen
           pusherChannel={pusherChannel}
           onBeginTurn={beginTurn}
-          onSubmitAnswer={submitAnswer}
-          onAttemptEightBall={() => {}} // disabled
+          onSubmitAnswer={handleSubmitAnswer}
+          onAttemptEightBall={() => {}}
         />
       )}
-
       {store.phase === "game_over" && store.winner && (
         <WinnerScreen
           winner={store.winner}
