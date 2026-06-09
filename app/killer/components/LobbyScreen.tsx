@@ -50,34 +50,49 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
     const pusher = getPusherClient();
     if (pusher) {
-      const channel = pusher.subscribe(`presence-killer-${code}`);
+      const channelName = `killer-${code}`;
+      const channel = pusher.subscribe(channelName);
+
+      // Timeout fallback — if Pusher doesn't connect in 4s, proceed anyway
+      const timeout = setTimeout(() => {
+        setConnecting(false);
+        store.setPhase("lobby");
+        setMode("create");
+      }, 4000);
+
       channel.bind("pusher:subscription_succeeded", () => {
+        clearTimeout(timeout);
         setConnecting(false);
         store.setPhase("lobby");
         setMode("create");
       });
       channel.bind("pusher:subscription_error", () => {
+        clearTimeout(timeout);
         setConnecting(false);
-        setJoinError("Connection failed. Check Pusher config.");
+        store.setPhase("lobby");
+        setMode("create");
       });
       channel.bind(EVENTS.PLAYER_JOIN, (data: { playerId: string; name: string }) => {
-        store.setPlayers([
-          ...store.players,
+        const currentPlayers = useKillerStore.getState().players;
+        const already = currentPlayers.find((p) => p.id === data.playerId);
+        if (already) return;
+        const updated = [
+          ...currentPlayers,
           { id: data.playerId, name: data.name, lives: 3, isEliminated: false, isTyping: false, isHost: false, isSpectating: false },
-        ]);
-        // Broadcast updated state
+        ];
+        store.setPlayers(updated);
         fetch("/api/pusher/trigger", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            channel: `presence-killer-${code}`,
+            channel: channelName,
             event: EVENTS.GAME_STATE,
-            data: { players: store.players },
+            data: { players: updated },
           }),
         });
       });
     } else {
-      // No Pusher — local mode, go straight to host lobby
+      // No Pusher — local mode
       store.setPhase("lobby");
       setMode("create");
       setConnecting(false);
@@ -98,14 +113,22 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
     const pusher = getPusherClient();
     if (pusher) {
-      const channel = pusher.subscribe(`presence-killer-${code}`);
+      const channelName = `killer-${code}`;
+      const channel = pusher.subscribe(channelName);
+
+      const timeout = setTimeout(() => {
+        setConnecting(false);
+        setJoinError("Could not connect. Check the room code and try again.");
+      }, 6000);
+
       channel.bind("pusher:subscription_succeeded", () => {
-        // Announce join
+        clearTimeout(timeout);
+        // Announce join to host
         fetch("/api/pusher/trigger", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            channel: `presence-killer-${code}`,
+            channel: channelName,
             event: EVENTS.PLAYER_JOIN,
             data: { playerId, name: nameInput.trim() },
           }),
@@ -115,13 +138,16 @@ export default function LobbyScreen({ onGameStart }: Props) {
         setMode("join");
       });
       channel.bind("pusher:subscription_error", () => {
+        clearTimeout(timeout);
         setConnecting(false);
         setJoinError("Room not found. Check the code and try again.");
       });
       channel.bind(EVENTS.GAME_STATE, (data: { players: KillerPlayer[] }) => {
         store.setPlayers(data.players);
       });
-      channel.bind(EVENTS.ORDER_REVEAL, () => {
+      channel.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[] }) => {
+        store.setTurnOrder(data.order);
+        store.setPlayers(data.players);
         store.setPhase("order_reveal");
         onGameStart();
       });

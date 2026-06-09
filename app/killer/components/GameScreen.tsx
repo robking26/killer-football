@@ -108,7 +108,7 @@ export default function GameScreen({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            channel: `presence-killer-${store.roomCode}`,
+            channel: `killer-${store.roomCode}`,
             event: EVENTS.TYPING_START,
             data: { playerId: myPlayer.id },
           }),
@@ -123,7 +123,7 @@ export default function GameScreen({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              channel: `presence-killer-${store.roomCode}`,
+              channel: `killer-${store.roomCode}`,
               event: EVENTS.TYPING_STOP,
               data: { playerId: myPlayer.id },
             }),
@@ -176,7 +176,7 @@ export default function GameScreen({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            channel: `presence-killer-${store.roomCode}`,
+            channel: `killer-${store.roomCode}`,
             event: EVENTS.SUBMIT_ANSWER,
             data: { playerId: myPlayer.id, answer: name },
           }),
@@ -387,7 +387,7 @@ export default function GameScreen({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  channel: `presence-killer-${store.roomCode}`,
+                  channel: `killer-${store.roomCode}`,
                   event: EVENTS.REQUEST_EIGHT_BALL,
                   data: { playerId: myPlayer!.id, answer },
                 }),

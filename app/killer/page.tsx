@@ -28,7 +28,7 @@ export default function KillerPage() {
     const pusher = getPusherClient();
     if (!pusher) return;
 
-    const channelName = `presence-killer-${store.roomCode}`;
+    const channelName = `killer-${store.roomCode}`;
     const ch = pusher.subscribe(channelName);
     setPusherChannel(ch);
 
@@ -46,7 +46,7 @@ export default function KillerPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          channel: `presence-killer-${store.roomCode}`,
+          channel: `killer-${store.roomCode}`,
           event,
           data,
         }),
