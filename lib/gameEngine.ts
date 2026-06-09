@@ -33,7 +33,7 @@ function buildActiveTurnOrder(players: KillerPlayer[]): string[] {
 export function useGameEngine(pusherChannel: Channel | null) {
   const store = useKillerStore();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const channelName = `presence-killer-${store.roomCode}`;
+  const channelName = `killer-${store.roomCode}`;
 
   const broadcast = useCallback(
     (event: string, data: unknown) => {
