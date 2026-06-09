@@ -5,8 +5,9 @@ import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
 import { validateAnswer, getSampleAnswers } from "@/lib/killerQuestions";
 import PlayerCard from "./PlayerCard";
+import { useLeaveIntercept, LeaveConfirmDialog } from "./LeaveConfirm";
 import TimerRing from "./TimerRing";
-import EightBallCard from "./EightBallCard";
+// import EightBallCard from "./EightBallCard"; // disabled
 import ResultOverlay from "./ResultOverlay";
 import { EVENTS } from "@/lib/pusherClient";
 import type { Channel } from "pusher-js";
@@ -42,7 +43,11 @@ export default function GameScreen({
   const [result, setResult] = useState<ResultState>({ show: false, playerName: "", correct: false });
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
   const [justEliminated, setJustEliminated] = useState<string | null>(null);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Leave intercept
+  useLeaveIntercept(true, () => setShowLeaveConfirm(true));
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activePlayer = store.getActivePlayer();
@@ -373,28 +378,7 @@ export default function GameScreen({
           )}
         </AnimatePresence>
 
-        {/* 8-ball card */}
-        <EightBallCard
-          question={store.eightBallQuestion}
-          available={store.eightBallAvailable}
-          isMyTurn={isMyTurn}
-          usedPlayerIds={usedPlayerIds}
-          onAttempt={(answer) => {
-            if (store.isHost) {
-              onAttemptEightBall(myPlayer!.id, answer);
-            } else {
-              fetch("/api/pusher/trigger", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  channel: `killer-${store.roomCode}`,
-                  event: EVENTS.REQUEST_EIGHT_BALL,
-                  data: { playerId: myPlayer!.id, answer },
-                }),
-              });
-            }
-          }}
-        />
+        {/* 8-ball disabled */}
 
         {/* Player list */}
         <div>
@@ -406,12 +390,14 @@ export default function GameScreen({
               if (!player) return null;
               const pos = i % activePlayers.length;
               const isActive = pos === activeIdx && !player.isEliminated;
+              const globalIdx = store.players.findIndex(p => p.id === player.id);
               return (
                 <PlayerCard
                   key={player.id}
                   player={player}
                   isActive={isActive}
                   position={i + 1}
+                  avatarIndex={globalIdx >= 0 ? globalIdx : i}
                   justLostLife={justLostLife === player.id}
                   justEliminated={justEliminated === player.id}
                 />
@@ -442,6 +428,14 @@ export default function GameScreen({
         {/* Bottom padding for keyboard */}
         <div style={{ height: "120px" }} />
       </div>
+
+      {/* ── Leave confirm ──────────────────────────────────────────────────── */}
+      {showLeaveConfirm && (
+        <LeaveConfirmDialog
+          onStay={() => setShowLeaveConfirm(false)}
+          onLeave={() => { window.location.href = "/killer"; }}
+        />
+      )}
 
       {/* ── Result overlay ─────────────────────────────────────────────────── */}
       <ResultOverlay

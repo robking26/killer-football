@@ -2,12 +2,10 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useKillerStore } from "@/lib/killerStore";
 import { getPusherClient, isPusherConfigured, EVENTS } from "@/lib/pusherClient";
-import { generateQuestion } from "@/lib/killerQuestions";
-import { validateAnswer, getSampleAnswers } from "@/lib/killerQuestions";
+import { generateQuestion, validateAnswer, getSampleAnswers } from "@/lib/killerQuestions";
+import { loadPlayers } from "@/lib/players";
 import type { Channel } from "pusher-js";
 
-import HomeScreen from "./components/HomeScreen";
-import DatabaseLoader from "./components/DatabaseLoader";
 import LobbyScreen from "./components/LobbyScreen";
 import OrderReveal from "./components/OrderReveal";
 import GameScreen from "./components/GameScreen";
@@ -16,10 +14,15 @@ import WinnerScreen from "./components/WinnerScreen";
 export default function KillerPage() {
   const store = useKillerStore();
   const [pusherChannel, setPusherChannel] = useState<Channel | null>(null);
+  const [dbReady, setDbReady] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── Load DB on mount ──────────────────────────────────────────────────────
   useEffect(() => {
     store.setPusherConfigured(isPusherConfigured());
+    loadPlayers()
+      .then(() => setDbReady(true))
+      .catch((e) => console.error("DB load failed", e));
   }, []);
 
   // ── Subscribe to Pusher when room code is set ─────────────────────────────
@@ -88,7 +91,6 @@ export default function KillerPage() {
         timerDuration: 30000,
       });
 
-      // Auto-expire
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         handleAnswerResult(activePlayerId, "", false, true, question);
@@ -143,7 +145,6 @@ export default function KillerPage() {
         broadcast(EVENTS.PLAYER_ELIMINATED, { playerId, playerName: player.name });
       }
 
-      // Check winner
       const remaining = updatedPlayers.filter((p) => !p.isEliminated);
       if (remaining.length === 1) {
         store.setWinner(remaining[0]);
@@ -152,13 +153,11 @@ export default function KillerPage() {
         return;
       }
 
-      // Advance turn
       setTimeout(() => {
         const activePlayers = updatedPlayers.filter((p) => !p.isEliminated);
         const currentActualIdx = activePlayers.findIndex((p) => p.id === playerId);
         const nextIdx = (currentActualIdx + 1) % activePlayers.length;
 
-        // New round check
         const totalTurns = store.currentTurnIndex + 1;
         const newRound =
           totalTurns > 0 && totalTurns % activePlayers.length === 0
@@ -182,44 +181,6 @@ export default function KillerPage() {
     [store, handleAnswerResult]
   );
 
-  // ── Host: 8-ball attempt ──────────────────────────────────────────────────
-  const attemptEightBall = useCallback(
-    (playerId: string, answer: string) => {
-      if (!store.isHost || !store.eightBallAvailable || !store.eightBallQuestion) return;
-      const correct = validateAnswer(store.eightBallQuestion, answer);
-
-      if (correct) {
-        const updated = store.players.map((p) =>
-          p.id === playerId ? { ...p, lives: p.lives + 1 } : p
-        );
-        store.setPlayers(updated);
-        store.setEightBallAvailable(false);
-        broadcast(EVENTS.EIGHT_BALL_UPDATE, {
-          playerId,
-          playerName: updated.find((p) => p.id === playerId)?.name,
-          correct: true,
-          available: false,
-          newLives: updated.find((p) => p.id === playerId)?.lives,
-        });
-      } else {
-        const sample = getSampleAnswers(store.eightBallQuestion, 3);
-        const newQ = generateQuestion(9);
-        store.setEightBallQuestion(newQ);
-        broadcast(EVENTS.EIGHT_BALL_UPDATE, {
-          playerId,
-          correct: false,
-          available: true,
-          sampleAnswers: sample,
-          newQuestion: {
-            description: newQ.description,
-            answerCount: newQ.answerCount,
-          },
-        });
-      }
-    },
-    [store, broadcast]
-  );
-
   // ── Pusher listeners for non-host clients ─────────────────────────────────
   useEffect(() => {
     if (!pusherChannel || store.isHost) return;
@@ -240,42 +201,35 @@ export default function KillerPage() {
       store.setCurrentTurnIndex(data.turnIndex);
       store.setRound(data.round);
       store.setTurnActive(true);
-      // Sync timer using server timestamp
-      const elapsed = Date.now() - data.timerStartedAt;
-      store.setCurrentQuestion({
-        description: data.question.description,
-        answers: [],
-        difficulty: data.question.difficulty,
-        answerCount: data.question.answerCount,
-      });
-      // Manually set timerStartedAt for display
       useKillerStore.setState({ timerStartedAt: data.timerStartedAt });
     });
 
     pusherChannel.bind(EVENTS.ANSWER_RESULT, (data: {
-      players?: typeof store.players;
+      playerId: string;
+      remainingLives: number;
+      isEliminated: boolean;
+      correct: boolean;
+      answer: string;
+      lifeChange: number;
     }) => {
       store.setTurnActive(false);
-      if (data.players) store.setPlayers(data.players);
+      store.setLastResult({
+        playerId: data.playerId,
+        playerName: store.players.find(p => p.id === data.playerId)?.name ?? "",
+        correct: data.correct,
+        answer: data.answer,
+        lifeChange: data.lifeChange,
+      });
+      const updated = store.players.map((p) =>
+        p.id === data.playerId
+          ? { ...p, lives: data.remainingLives, isEliminated: data.isEliminated, isSpectating: data.isEliminated }
+          : p
+      );
+      store.setPlayers(updated);
     });
 
-    pusherChannel.bind(EVENTS.GAME_STATE, (data: { players?: typeof store.players }) => {
+    pusherChannel.bind(EVENTS.GAME_STATE, (data: { players: typeof store.players }) => {
       if (data.players) store.setPlayers(data.players);
-    });
-
-    pusherChannel.bind(EVENTS.EIGHT_BALL_UPDATE, (data: {
-      available: boolean;
-      newQuestion?: { description: string; answerCount: number };
-    }) => {
-      store.setEightBallAvailable(data.available);
-      if (data.newQuestion) {
-        store.setEightBallQuestion({
-          description: data.newQuestion.description,
-          answers: [],
-          difficulty: 9,
-          answerCount: data.newQuestion.answerCount,
-        });
-      }
     });
 
     pusherChannel.bind(EVENTS.GAME_OVER, (data: { winner: typeof store.winner }) => {
@@ -292,23 +246,15 @@ export default function KillerPage() {
       store.setPhase("order_reveal");
     });
 
-    pusherChannel.bind(EVENTS.SUBMIT_ANSWER, (data: { playerId: string; answer: string }) => {
-      // Ignored by non-hosts
-    });
-
     return () => { pusherChannel.unbind_all(); };
   }, [pusherChannel, store]);
 
-  // ── Host: listen for client answers via Pusher ────────────────────────────
+  // ── Host: listen for client events ───────────────────────────────────────
   useEffect(() => {
     if (!pusherChannel || !store.isHost) return;
 
     pusherChannel.bind(EVENTS.SUBMIT_ANSWER, (data: { playerId: string; answer: string }) => {
       submitAnswer(data.playerId, data.answer);
-    });
-
-    pusherChannel.bind(EVENTS.REQUEST_EIGHT_BALL, (data: { playerId: string; answer: string }) => {
-      attemptEightBall(data.playerId, data.answer);
     });
 
     pusherChannel.bind(EVENTS.TYPING_START, (data: { playerId: string }) => {
@@ -331,15 +277,7 @@ export default function KillerPage() {
       if (!existing) {
         const updated = [
           ...store.players,
-          {
-            id: data.playerId,
-            name: data.name,
-            lives: 3,
-            isEliminated: false,
-            isTyping: false,
-            isHost: false,
-            isSpectating: false,
-          },
+          { id: data.playerId, name: data.name, lives: 3, isEliminated: false, isTyping: false, isHost: false, isSpectating: false },
         ];
         store.setPlayers(updated);
         broadcast(EVENTS.GAME_STATE, { players: updated });
@@ -347,9 +285,9 @@ export default function KillerPage() {
     });
 
     return () => { pusherChannel.unbind_all(); };
-  }, [pusherChannel, store, submitAnswer, attemptEightBall, broadcast]);
+  }, [pusherChannel, store, submitAnswer, broadcast]);
 
-  // ── Start game handler ─────────────────────────────────────────────────────
+  // ── Start game handler ────────────────────────────────────────────────────
   const handleStartGame = useCallback(() => {
     const activePlayers = store.players.filter((p) => !p.isEliminated);
     const shuffled = [...activePlayers].sort(() => Math.random() - 0.5);
@@ -358,10 +296,7 @@ export default function KillerPage() {
     store.setTurnOrder(order);
     store.setRound(1);
     store.setCurrentTurnIndex(0);
-    store.setEightBallAvailable(true);
-
-    const eightBallQ = generateQuestion(9);
-    store.setEightBallQuestion(eightBallQ);
+    store.setEightBallAvailable(false); // 8-ball disabled for now
 
     broadcast(EVENTS.ORDER_REVEAL, { order, players: store.players });
     store.setPhase("order_reveal");
@@ -375,35 +310,33 @@ export default function KillerPage() {
     }
   }, [store, beginTurn]);
 
-  // ── Reset for play again ──────────────────────────────────────────────────
+  // ── Play again ────────────────────────────────────────────────────────────
   const handlePlayAgain = useCallback(() => {
     store.setPlayers(
-      store.players.map((p) => ({
-        ...p,
-        lives: 3,
-        isEliminated: false,
-        isSpectating: false,
-        isTyping: false,
-      }))
+      store.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false }))
     );
     store.setWinner(null);
     store.setCurrentQuestion(null);
     store.setTurnActive(false);
-    store.setEightBallAvailable(true);
+    store.setEightBallAvailable(false);
     store.setEightBallQuestion(null);
     store.setLastResult(null);
     store.setPhase("lobby");
   }, [store]);
 
+  // ── DB loading screen ─────────────────────────────────────────────────────
+  if (!dbReady) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full px-8" style={{ height: "100dvh" }}>
+        <p className="font-display font-black text-4xl uppercase gradient-text mb-6">PREM KILLER</p>
+        <p className="font-body text-sm" style={{ color: "#4A5568" }}>Loading player database…</p>
+      </div>
+    );
+  }
+
   // ── Phase router ──────────────────────────────────────────────────────────
   return (
     <div className="h-full flex flex-col" style={{ height: "100dvh" }}>
-      {store.phase === "db_loading" && (
-        <DatabaseLoader
-          onLoaded={() => store.setPhase("home")}
-        />
-      )}
-
       {(store.phase === "home" || store.phase === "lobby") && (
         <LobbyScreen onGameStart={handleStartGame} />
       )}
@@ -417,7 +350,7 @@ export default function KillerPage() {
           pusherChannel={pusherChannel}
           onBeginTurn={beginTurn}
           onSubmitAnswer={submitAnswer}
-          onAttemptEightBall={attemptEightBall}
+          onAttemptEightBall={() => {}} // disabled
         />
       )}
 

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
+import PlayerAvatar from "./PlayerAvatar";
 
 interface Props {
   onDone: () => void;
@@ -65,17 +66,7 @@ export default function OrderReveal({ onDone }: Props) {
                 border: idx === 0 ? "1px solid rgba(0,212,255,0.4)" : "1px solid #1E2530",
               }}
             >
-              <div
-                className="w-10 h-10 rounded-full flex items-center justify-center font-display font-black text-xl flex-shrink-0"
-                style={{
-                  background: idx === 0
-                    ? "linear-gradient(135deg, #00D4FF, #0090CC)"
-                    : "#1E2530",
-                  color: idx === 0 ? "#080A0F" : "#4A5568",
-                }}
-              >
-                {idx + 1}
-              </div>
+              <PlayerAvatar index={idx} size={40} label={String(idx + 1)} glow={idx === 0} />
               <div className="flex-1">
                 <p className="font-display font-black text-xl uppercase text-white leading-tight">
                   {player!.name}
