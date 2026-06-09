@@ -61,7 +61,9 @@ export default function KillerPage() {
   // ── Host: begin a turn ────────────────────────────────────────────────────
   const beginTurn = useCallback(
     (turnIndex: number, round: number) => {
-      const activePlayers = store.players.filter((p) => !p.isEliminated);
+      // Use getState() to always read fresh values — avoids stale closure bugs
+      const { players } = useKillerStore.getState();
+      const activePlayers = players.filter((p) => !p.isEliminated);
       if (activePlayers.length <= 1) return;
 
       const wrappedIndex = turnIndex % activePlayers.length;
@@ -70,11 +72,14 @@ export default function KillerPage() {
       const difficulty = Math.min(Math.ceil(round / 2), 8);
       const question = generateQuestion(difficulty);
 
-      store.setCurrentQuestion(question);
-      store.setCurrentTurnIndex(wrappedIndex);
-      store.setTurnActive(true);
-      store.startTimer();
-      store.setMyAnswer("");
+      // Set state directly
+      useKillerStore.setState({
+        currentQuestion: question,
+        currentTurnIndex: wrappedIndex,
+        turnActive: true,
+        timerStartedAt: Date.now(),
+        myAnswer: "",
+      });
 
       const timerStartedAt = Date.now();
 
@@ -97,7 +102,7 @@ export default function KillerPage() {
       }, 30500);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [store, broadcast]
+    [broadcast]
   );
 
   // ── Host: process an answer ───────────────────────────────────────────────
@@ -110,21 +115,24 @@ export default function KillerPage() {
       questionOverride?: ReturnType<typeof generateQuestion>
     ) => {
       if (timerRef.current) clearTimeout(timerRef.current);
-      if (!store.turnActive) return;
 
-      store.setTurnActive(false);
+      // Always read fresh state
+      const state = useKillerStore.getState();
+      if (!state.turnActive) return;
 
-      const question = questionOverride ?? store.currentQuestion!;
+      useKillerStore.setState({ turnActive: false });
+
+      const question = questionOverride ?? state.currentQuestion!;
       const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
 
-      const updatedPlayers = store.players.map((p) => {
+      const updatedPlayers = state.players.map((p) => {
         if (p.id !== playerId) return p;
         const newLives = correct ? p.lives : p.lives - 1;
         const isEliminated = newLives <= 0;
         return { ...p, lives: Math.max(0, newLives), isEliminated, isSpectating: isEliminated };
       });
 
-      store.setPlayers(updatedPlayers);
+      useKillerStore.setState({ players: updatedPlayers });
 
       const player = updatedPlayers.find((p) => p.id === playerId)!;
       const isEliminated = player.isEliminated;
@@ -147,38 +155,39 @@ export default function KillerPage() {
 
       const remaining = updatedPlayers.filter((p) => !p.isEliminated);
       if (remaining.length === 1) {
-        store.setWinner(remaining[0]);
-        store.setPhase("game_over");
+        useKillerStore.setState({ winner: remaining[0], phase: "game_over" });
         broadcast(EVENTS.GAME_OVER, { winner: remaining[0] });
         return;
       }
 
       setTimeout(() => {
+        const freshState = useKillerStore.getState();
         const activePlayers = updatedPlayers.filter((p) => !p.isEliminated);
         const currentActualIdx = activePlayers.findIndex((p) => p.id === playerId);
         const nextIdx = (currentActualIdx + 1) % activePlayers.length;
 
-        const totalTurns = store.currentTurnIndex + 1;
+        const totalTurns = freshState.currentTurnIndex + 1;
         const newRound =
           totalTurns > 0 && totalTurns % activePlayers.length === 0
-            ? store.round + 1
-            : store.round;
+            ? freshState.round + 1
+            : freshState.round;
 
-        if (newRound !== store.round) store.setRound(newRound);
+        if (newRound !== freshState.round) useKillerStore.setState({ round: newRound });
         beginTurn(nextIdx, newRound);
       }, 3500);
     },
-    [store, broadcast, beginTurn]
+    [broadcast, beginTurn]
   );
 
   // ── Host: submit answer ───────────────────────────────────────────────────
   const submitAnswer = useCallback(
     (playerId: string, answer: string) => {
-      if (!store.isHost || !store.turnActive) return;
-      const correct = validateAnswer(store.currentQuestion!, answer);
+      const state = useKillerStore.getState();
+      if (!state.isHost || !state.turnActive || !state.currentQuestion) return;
+      const correct = validateAnswer(state.currentQuestion, answer);
       handleAnswerResult(playerId, answer, correct, false);
     },
-    [store, handleAnswerResult]
+    [handleAnswerResult]
   );
 
   // ── Pusher listeners for non-host clients ─────────────────────────────────
