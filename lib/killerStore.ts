@@ -1,0 +1,184 @@
+import { create } from "zustand";
+import { KillerQuestion } from "./killerQuestions";
+
+export type GamePhase =
+  | "home"
+  | "db_loading"
+  | "lobby"
+  | "order_reveal"
+  | "playing"
+  | "game_over";
+
+export interface KillerPlayer {
+  id: string;
+  name: string;
+  lives: number;
+  isEliminated: boolean;
+  isTyping: boolean;
+  isHost: boolean;
+  isSpectating: boolean;
+}
+
+export interface TurnResult {
+  playerId: string;
+  playerName: string;
+  correct: boolean;
+  answer?: string;
+  lifeChange: number; // +1 or -1
+}
+
+export interface GameState {
+  // Meta
+  phase: GamePhase;
+  roomCode: string;
+  myPlayerId: string;
+  isHost: boolean;
+  dbLoaded: boolean;
+  pusherConfigured: boolean;
+
+  // Players
+  players: KillerPlayer[];
+  turnOrder: string[]; // player IDs in order
+
+  // Round
+  round: number;
+  currentTurnIndex: number; // index into turnOrder (skipping eliminated)
+  currentQuestion: KillerQuestion | null;
+  timerStartedAt: number | null; // ms timestamp
+  timerDuration: number; // ms, always 30000
+  turnActive: boolean;
+
+  // 8-ball
+  eightBallAvailable: boolean;
+  eightBallQuestion: KillerQuestion | null;
+  eightBallAttempted: boolean; // current question attempt in progress
+
+  // Results
+  lastResult: TurnResult | null;
+  winner: KillerPlayer | null;
+
+  // My input
+  myAnswer: string;
+
+  // Leave / vote state
+  voteActive: boolean;
+  votePlayerName: string;
+  votes: Record<string, boolean>; // playerId -> voted to continue
+  voteNeeded: number;
+
+  // Actions
+  setPhase: (p: GamePhase) => void;
+  setRoomCode: (code: string) => void;
+  setMyPlayerId: (id: string) => void;
+  setIsHost: (v: boolean) => void;
+  setDbLoaded: (v: boolean) => void;
+  setPusherConfigured: (v: boolean) => void;
+
+  setPlayers: (players: KillerPlayer[]) => void;
+  setTurnOrder: (order: string[]) => void;
+
+  setRound: (n: number) => void;
+  setCurrentTurnIndex: (i: number) => void;
+  setCurrentQuestion: (q: KillerQuestion | null) => void;
+  startTimer: () => void;
+  setTurnActive: (v: boolean) => void;
+
+  setEightBallAvailable: (v: boolean) => void;
+  setEightBallQuestion: (q: KillerQuestion | null) => void;
+  setEightBallAttempted: (v: boolean) => void;
+
+  setLastResult: (r: TurnResult | null) => void;
+  setWinner: (p: KillerPlayer | null) => void;
+
+  setMyAnswer: (s: string) => void;
+  setVoteActive: (v: boolean) => void;
+  setVotePlayerName: (name: string) => void;
+  setVotes: (v: Record<string, boolean>) => void;
+  setVoteNeeded: (n: number) => void;
+
+  // Derived helpers
+  getActivePlayer: () => KillerPlayer | null;
+  getMyPlayer: () => KillerPlayer | null;
+  isMyTurn: () => boolean;
+  getActivePlayers: () => KillerPlayer[];
+}
+
+export const useKillerStore = create<GameState>((set, get) => ({
+  phase: "home",
+  roomCode: "",
+  myPlayerId: "",
+  isHost: false,
+  dbLoaded: false,
+  pusherConfigured: false,
+
+  players: [],
+  turnOrder: [],
+
+  round: 1,
+  currentTurnIndex: 0,
+  currentQuestion: null,
+  timerStartedAt: null,
+  timerDuration: 30000,
+  turnActive: false,
+
+  eightBallAvailable: true,
+  eightBallQuestion: null,
+  eightBallAttempted: false,
+
+  lastResult: null,
+  winner: null,
+  myAnswer: "",
+  voteActive: false,
+  votePlayerName: "",
+  votes: {},
+  voteNeeded: 0,
+
+  setPhase: (phase) => set({ phase }),
+  setRoomCode: (roomCode) => set({ roomCode }),
+  setMyPlayerId: (myPlayerId) => set({ myPlayerId }),
+  setIsHost: (isHost) => set({ isHost }),
+  setDbLoaded: (dbLoaded) => set({ dbLoaded }),
+  setPusherConfigured: (pusherConfigured) => set({ pusherConfigured }),
+
+  setPlayers: (players) => set({ players }),
+  setTurnOrder: (turnOrder) => set({ turnOrder }),
+
+  setRound: (round) => set({ round }),
+  setCurrentTurnIndex: (currentTurnIndex) => set({ currentTurnIndex }),
+  setCurrentQuestion: (currentQuestion) => set({ currentQuestion }),
+  startTimer: () => set({ timerStartedAt: Date.now() }),
+  setTurnActive: (turnActive) => set({ turnActive }),
+
+  setEightBallAvailable: (eightBallAvailable) => set({ eightBallAvailable }),
+  setEightBallQuestion: (eightBallQuestion) => set({ eightBallQuestion }),
+  setEightBallAttempted: (eightBallAttempted) => set({ eightBallAttempted }),
+
+  setLastResult: (lastResult) => set({ lastResult }),
+  setWinner: (winner) => set({ winner }),
+  setMyAnswer: (myAnswer) => set({ myAnswer }),
+  setVoteActive: (voteActive) => set({ voteActive }),
+  setVotePlayerName: (votePlayerName) => set({ votePlayerName }),
+  setVotes: (votes) => set({ votes }),
+  setVoteNeeded: (voteNeeded) => set({ voteNeeded }),
+
+  getActivePlayer: () => {
+    const { turnOrder, currentTurnIndex, players } = get();
+    const id = turnOrder[currentTurnIndex];
+    return players.find((p) => p.id === id) ?? null;
+  },
+
+  getMyPlayer: () => {
+    const { myPlayerId, players } = get();
+    return players.find((p) => p.id === myPlayerId) ?? null;
+  },
+
+  isMyTurn: () => {
+    const { myPlayerId, turnOrder, currentTurnIndex } = get();
+    return turnOrder[currentTurnIndex] === myPlayerId;
+  },
+
+  getActivePlayers: () => {
+    const { players } = get();
+    return players.filter((p) => !p.isEliminated);
+  },
+}));
