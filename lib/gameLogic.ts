@@ -42,7 +42,15 @@ export function doBeginTurn(turnIndex: number, round: number) {
   const idx = turnIndex % active.length;
   const activeId = active[idx].id;
   const difficulty = Math.min(Math.ceil(round / 2), 8);
-  const question = generateQuestion(difficulty);
+
+  let question: ReturnType<typeof generateQuestion>;
+  try {
+    question = generateQuestion(difficulty);
+  } catch (e) {
+    console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
+    const db = useKillerStore.getState().players; // never used — placeholder
+    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty, answerCount: 0 };
+  }
   const timerStartedAt = Date.now();
 
   console.log("[beginTurn]", { idx, round, difficulty, q: question.description, n: question.answerCount });
