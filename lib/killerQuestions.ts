@@ -159,11 +159,11 @@ function generateOne(difficulty: number): KillerQuestion | null {
 
   switch (recipe) {
     case "apps":
-      result = tune([], db, [30,50,80,100,120,150,200,250,300,350], cAppsMin, min, max);
+      result = tune([], db, [250,300,350,400,450,500,550,600], cAppsMin, min, max);
       break;
 
     case "apps_range": {
-      const ranges: [number,number][] = [[30,80],[50,100],[80,150],[100,200],[150,250],[200,300]];
+      const ranges: [number,number][] = [[300,350],[350,400],[400,450],[450,550],[250,300],[500,650]];
       const [lo,hi] = pick(ranges);
       const answers = db.filter(p => cAppsRange(lo,hi).test(p));
       if (answers.length >= min && answers.length <= max) result = { constraints:[cAppsRange(lo,hi)], answers };
@@ -171,11 +171,11 @@ function generateOne(difficulty: number): KillerQuestion | null {
     }
 
     case "goals":
-      result = tune([cPosition(pick(["MID","FWD"]))], db, [5,10,15,20,25,30,40,50,75,100], cGoalsMin, min, max);
+      result = tune([cPosition(pick(["MID","FWD"]))], db, [30,40,50,60,75,90,100,120], cGoalsMin, min, max);
       break;
 
     case "goals_range": {
-      const ranges: [number,number][] = [[5,15],[10,20],[15,30],[20,40],[30,60],[50,100]];
+      const ranges: [number,number][] = [[40,60],[50,75],[60,90],[75,110],[90,130],[100,160]];
       const [lo,hi] = pick(ranges);
       const pos = pick(["MID","FWD"] as const);
       const cs = [cPosition(pos), cGoalsRange(lo,hi)];
@@ -185,7 +185,7 @@ function generateOne(difficulty: number): KillerQuestion | null {
     }
 
     case "assists":
-      result = tune([cPosition(pick(["MID","FWD","DEF"]))], db, [5,10,15,20,25,30,40,50], cAssistsMin, min, max);
+      result = tune([cPosition(pick(["MID","FWD","DEF"]))], db, [20,30,40,50,60,75,90], cAssistsMin, min, max);
       break;
 
     case "nat_pos": {
@@ -269,9 +269,13 @@ export function generateQuestion(difficulty: number): KillerQuestion {
     if (q) return q;
   }
 
-  // Fallback — guaranteed to return something
-  const threshold = Math.max(1, getWindow(difficulty)[0] * 2);
-  const answers   = db.filter(p => p.plAppearances >= threshold);
+  // Adaptive fallback — derive the apps threshold from the sorted distribution
+  // so the answer count is guaranteed to land in the difficulty window.
+  const [min, max] = getWindow(difficulty);
+  const target     = Math.floor((min + max) / 2);
+  const sorted     = [...db].sort((a, b) => b.plAppearances - a.plAppearances);
+  const threshold  = Math.max(1, sorted[Math.min(target, sorted.length) - 1]?.plAppearances ?? 100);
+  const answers    = db.filter(p => p.plAppearances >= threshold);
   return {
     description: `Name a player with ${threshold}+ Premier League appearances`,
     answers,

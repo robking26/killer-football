@@ -115,12 +115,12 @@ export function RejoinVoteOverlay({
         >
           {/* Header */}
           <div className="text-center mb-5">
-            <div className="text-4xl mb-2">🔄</div>
+            <div className="text-4xl mb-2">🚪</div>
             <h2 className="font-display font-black text-2xl uppercase text-white leading-tight">
-              {reconnectedName} is back!
+              {reconnectedName} has left
             </h2>
             <p className="font-body text-sm mt-1" style={{ color: "#4A5568" }}>
-              Unanimous vote needed to keep playing
+              Unanimous vote needed to carry on without them
             </p>
           </div>
 

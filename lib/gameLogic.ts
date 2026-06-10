@@ -1,0 +1,412 @@
+// gameLogic.ts — all game rules + event routing.
+// Module-level functions reading useKillerStore.getState() = zero stale closures.
+// Bindings are attached ONCE per channel and route internally on fresh isHost checks.
+import { useKillerStore, KillerPlayer } from "./killerStore";
+import { generateQuestion, validateAnswer, getSampleAnswers } from "./killerQuestions";
+import { EVENTS } from "./pusherClient";
+import { send, getChannel } from "./realtime";
+
+// ── Result detail emitter (drives the ResultOverlay UI in GameScreen) ─────────
+export interface ResultDetail {
+  playerId: string;
+  playerName: string;
+  correct: boolean;
+  answer?: string;
+  sampleAnswers: string[];
+  timedOut?: boolean;
+  remainingLives: number;
+  isEliminated: boolean;
+}
+
+let resultListener: ((r: ResultDetail) => void) | null = null;
+export function onResult(cb: (r: ResultDetail) => void): () => void {
+  resultListener = cb;
+  return () => { resultListener = null; };
+}
+function emitResult(r: ResultDetail) {
+  resultListener?.(r);
+}
+
+// ── Vote tracking ──────────────────────────────────────────────────────────────
+let myVoted = false;
+
+// ── Turn timer ─────────────────────────────────────────────────────────────────
+let timerHandle: ReturnType<typeof setTimeout> | null = null;
+
+// ── HOST: begin a turn ─────────────────────────────────────────────────────────
+export function doBeginTurn(turnIndex: number, round: number) {
+  const { players } = useKillerStore.getState();
+  const active = players.filter((p) => !p.isEliminated);
+  if (active.length < 2) { console.warn("[beginTurn] need 2+ active"); return; }
+
+  const idx = turnIndex % active.length;
+  const activeId = active[idx].id;
+  const difficulty = Math.min(Math.ceil(round / 2), 8);
+  const question = generateQuestion(difficulty);
+  const timerStartedAt = Date.now();
+
+  console.log("[beginTurn]", { idx, round, difficulty, q: question.description, n: question.answerCount });
+
+  useKillerStore.setState({
+    currentQuestion: question,
+    currentTurnIndex: idx,
+    round,
+    turnActive: true,
+    timerStartedAt,
+    myAnswer: "",
+  });
+
+  send(EVENTS.QUESTION_START, {
+    activePlayerId: activeId,
+    question: { description: question.description, answerCount: question.answerCount, difficulty: question.difficulty },
+    turnIndex: idx,
+    round,
+    timerStartedAt,
+    timerDuration: 30000,
+  });
+
+  if (timerHandle) clearTimeout(timerHandle);
+  timerHandle = setTimeout(() => doHandleResult(activeId, "", false, true, question), 30500);
+}
+
+// ── HOST: process an answer ────────────────────────────────────────────────────
+export function doHandleResult(
+  playerId: string,
+  answer: string,
+  correct: boolean,
+  timedOut = false,
+  qOverride?: ReturnType<typeof generateQuestion>,
+) {
+  if (timerHandle) clearTimeout(timerHandle);
+  const s = useKillerStore.getState();
+  if (!s.turnActive) return;
+
+  const question = qOverride ?? s.currentQuestion!;
+  const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
+
+  const updPlayers = s.players.map((p) => {
+    if (p.id !== playerId) return p;
+    const lives = correct ? p.lives : p.lives - 1;
+    const eliminated = lives <= 0;
+    return { ...p, lives: Math.max(0, lives), isEliminated: eliminated, isSpectating: eliminated };
+  });
+  const player = updPlayers.find((p) => p.id === playerId)!;
+
+  console.log("[result]", { playerId, correct, timedOut, lives: player.lives, out: player.isEliminated });
+
+  useKillerStore.setState({ turnActive: false, players: updPlayers });
+
+  const detail: ResultDetail = {
+    playerId,
+    playerName: player.name,
+    correct,
+    answer,
+    sampleAnswers,
+    timedOut,
+    remainingLives: player.lives,
+    isEliminated: player.isEliminated,
+  };
+
+  // Host shows the overlay locally; clients get it via the broadcast below.
+  emitResult(detail);
+  send(EVENTS.ANSWER_RESULT, detail);
+
+  const remaining = updPlayers.filter((p) => !p.isEliminated);
+  if (remaining.length === 1) {
+    setTimeout(() => {
+      useKillerStore.setState({ winner: remaining[0], phase: "game_over" });
+      send(EVENTS.GAME_OVER, { winner: remaining[0] });
+    }, 3000);
+    return;
+  }
+
+  setTimeout(() => {
+    const fresh = useKillerStore.getState();
+    if (fresh.voteActive) return; // paused for a vote — resumes after vote
+    const stillActive = updPlayers.filter((p) => !p.isEliminated);
+    const curIdx = stillActive.findIndex((p) => p.id === playerId);
+    // If the answering player was eliminated, curIdx is -1; find next from the
+    // original active list position instead.
+    let nextIdx: number;
+    if (curIdx >= 0) {
+      nextIdx = (curIdx + 1) % stillActive.length;
+    } else {
+      const wasActive = s.players.filter((p) => !p.isEliminated);
+      const oldIdx = wasActive.findIndex((p) => p.id === playerId);
+      nextIdx = oldIdx % stillActive.length;
+    }
+    const totalTurns = fresh.currentTurnIndex + 1;
+    const newRound = totalTurns > 0 && totalTurns % Math.max(stillActive.length, 1) === 0
+      ? fresh.round + 1
+      : fresh.round;
+    doBeginTurn(nextIdx, newRound);
+  }, 3500);
+}
+
+// ── HOST: start the game from the lobby ────────────────────────────────────────
+export function doStartGame() {
+  const s = useKillerStore.getState();
+  const active = s.players.filter((p) => !p.isEliminated);
+  const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
+  useKillerStore.setState({ turnOrder: order, round: 1, currentTurnIndex: 0, phase: "order_reveal" });
+  send(EVENTS.ORDER_REVEAL, { order, players: s.players });
+}
+
+// ── Called when the order reveal animation finishes (all devices) ─────────────
+export function doOrderRevealDone() {
+  const { isHost } = useKillerStore.getState();
+  useKillerStore.setState({ phase: "playing" });
+  if (isHost) setTimeout(() => doBeginTurn(0, 1), 600);
+}
+
+// ── Submit an answer (host validates locally, clients send to host) ───────────
+export function sendAnswer(name: string) {
+  const s = useKillerStore.getState();
+  const me = s.players.find((p) => p.id === s.myPlayerId);
+  if (!me || !s.turnActive) return;
+
+  if (s.isHost) {
+    if (!s.currentQuestion) return;
+    const correct = validateAnswer(s.currentQuestion, name);
+    doHandleResult(me.id, name, correct);
+  } else {
+    send(EVENTS.SUBMIT_ANSWER, { playerId: me.id, answer: name });
+  }
+}
+
+// ── Typing signals ─────────────────────────────────────────────────────────────
+let typingTimeout: ReturnType<typeof setTimeout> | null = null;
+export function sendTyping() {
+  const { myPlayerId } = useKillerStore.getState();
+  if (!myPlayerId) return;
+  send(EVENTS.TYPING_START, { playerId: myPlayerId });
+  if (typingTimeout) clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => {
+    send(EVENTS.TYPING_STOP, { playerId: myPlayerId });
+  }, 1500);
+}
+
+// ── Leaving mid-game (triggers vote on remaining devices) ─────────────────────
+export function doLeaveGame() {
+  const s = useKillerStore.getState();
+  const me = s.players.find((p) => p.id === s.myPlayerId);
+  const others = s.players.filter((p) => !p.isEliminated && p.id !== s.myPlayerId);
+  if (me && others.length > 1) {
+    // Vote only matters if 2+ players remain to vote
+    send(EVENTS.PLAYER_DISCONNECTED, { playerName: me.name, leftPlayerId: me.id, needed: others.length });
+  }
+  window.location.href = "/killer";
+}
+
+// ── Cast a vote (continue / end) ───────────────────────────────────────────────
+export function castVote(continueGame: boolean) {
+  const { myPlayerId, votes } = useKillerStore.getState();
+  if (myVoted || !myPlayerId) return;
+  myVoted = true;
+  // Optimistic local update so the UI reflects instantly
+  useKillerStore.setState({ votes: { ...votes, [myPlayerId]: continueGame } });
+  send(EVENTS.VOTE_CONTINUE, { playerId: myPlayerId, continueGame });
+}
+
+export function hasVoted(): boolean {
+  return myVoted;
+}
+
+// ── Play again ─────────────────────────────────────────────────────────────────
+export function doPlayAgain() {
+  myVoted = false;
+  useKillerStore.setState((s) => ({
+    players: s.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false })),
+    winner: null,
+    currentQuestion: null,
+    turnActive: false,
+    lastResult: null,
+    voteActive: false,
+    votes: {},
+    votePlayerName: "",
+    phase: "lobby",
+  }));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// EVENT BINDINGS — attached ONCE per channel. Every handler reads fresh state
+// and routes on isHost INSIDE the handler, so host/client never fight.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+let bound = false;
+
+export function initBindings() {
+  const ch = getChannel();
+  if (!ch || bound) return;
+  bound = true;
+  console.log("[bindings] attached");
+
+  // ── PLAYER_JOIN — host adds the player and rebroadcasts state ──────────────
+  ch.bind(EVENTS.PLAYER_JOIN, (data: { playerId: string; name: string }) => {
+    const s = useKillerStore.getState();
+    if (!s.isHost) return;
+    if (s.players.find((p) => p.id === data.playerId)) return;
+    const updated: KillerPlayer[] = [...s.players, {
+      id: data.playerId, name: data.name, lives: 3,
+      isEliminated: false, isTyping: false, isHost: false, isSpectating: false,
+    }];
+    useKillerStore.setState({ players: updated });
+    send(EVENTS.GAME_STATE, { players: updated });
+  });
+
+  // ── GAME_STATE — clients sync the canonical player list ────────────────────
+  ch.bind(EVENTS.GAME_STATE, (data: { players?: KillerPlayer[] }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return; // host is the source of truth
+    if (data.players) useKillerStore.setState({ players: data.players });
+  });
+
+  // ── ORDER_REVEAL — clients follow the host into the reveal ─────────────────
+  ch.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[] }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return;
+    useKillerStore.setState({ turnOrder: data.order, players: data.players, phase: "order_reveal" });
+  });
+
+  // ── QUESTION_START — clients render the new question + timer ──────────────
+  ch.bind(EVENTS.QUESTION_START, (data: {
+    question: { description: string; answerCount: number; difficulty: number };
+    turnIndex: number; round: number; timerStartedAt: number;
+  }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return; // host already set its own state
+    useKillerStore.setState({
+      currentQuestion: {
+        description: data.question.description,
+        answers: [],
+        difficulty: data.question.difficulty,
+        answerCount: data.question.answerCount,
+      },
+      currentTurnIndex: data.turnIndex,
+      round: data.round,
+      turnActive: true,
+      timerStartedAt: data.timerStartedAt,
+      myAnswer: "",
+    });
+  });
+
+  // ── SUBMIT_ANSWER — host validates a client's answer ───────────────────────
+  ch.bind(EVENTS.SUBMIT_ANSWER, (data: { playerId: string; answer: string }) => {
+    const s = useKillerStore.getState();
+    if (!s.isHost || !s.turnActive || !s.currentQuestion) return;
+    const correct = validateAnswer(s.currentQuestion, data.answer);
+    doHandleResult(data.playerId, data.answer, correct);
+  });
+
+  // ── ANSWER_RESULT — clients update lives + show the overlay ────────────────
+  ch.bind(EVENTS.ANSWER_RESULT, (data: ResultDetail) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return; // host already emitted locally
+    useKillerStore.setState((prev) => ({
+      turnActive: false,
+      players: prev.players.map((p) =>
+        p.id === data.playerId
+          ? { ...p, lives: data.remainingLives, isEliminated: data.isEliminated, isSpectating: data.isEliminated }
+          : p
+      ),
+      lastResult: {
+        playerId: data.playerId,
+        playerName: data.playerName,
+        correct: data.correct,
+        answer: data.answer,
+        lifeChange: data.correct ? 0 : -1,
+      },
+    }));
+    emitResult(data);
+  });
+
+  // ── GAME_OVER ───────────────────────────────────────────────────────────────
+  ch.bind(EVENTS.GAME_OVER, (data: { winner: KillerPlayer }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return;
+    useKillerStore.setState({ winner: data.winner, phase: "game_over" });
+  });
+
+  // ── Typing indicators (everyone shows them; ignore your own) ───────────────
+  ch.bind(EVENTS.TYPING_START, (data: { playerId: string }) => {
+    const s = useKillerStore.getState();
+    if (data.playerId === s.myPlayerId) return;
+    useKillerStore.setState((prev) => ({
+      players: prev.players.map((p) => (p.id === data.playerId ? { ...p, isTyping: true } : p)),
+    }));
+  });
+
+  ch.bind(EVENTS.TYPING_STOP, (data: { playerId: string }) => {
+    const s = useKillerStore.getState();
+    if (data.playerId === s.myPlayerId) return;
+    useKillerStore.setState((prev) => ({
+      players: prev.players.map((p) => (p.id === data.playerId ? { ...p, isTyping: false } : p)),
+    }));
+  });
+
+  // ── PLAYER_DISCONNECTED — everyone (incl. host) opens the vote ─────────────
+  ch.bind(EVENTS.PLAYER_DISCONNECTED, (data: { playerName: string; leftPlayerId: string; needed: number }) => {
+    const s = useKillerStore.getState();
+    if (data.leftPlayerId === s.myPlayerId) return; // the leaver is gone anyway
+    myVoted = false;
+    // Mark the leaver as eliminated
+    useKillerStore.setState((prev) => ({
+      players: prev.players.map((p) =>
+        p.id === data.leftPlayerId ? { ...p, isEliminated: true, isSpectating: true, lives: 0 } : p
+      ),
+      voteActive: true,
+      votePlayerName: data.playerName,
+      votes: {},
+      voteNeeded: data.needed,
+      turnActive: false, // pause the game
+    }));
+  });
+
+  // ── VOTE_CONTINUE — host tallies ────────────────────────────────────────────
+  ch.bind(EVENTS.VOTE_CONTINUE, (data: { playerId: string; continueGame: boolean }) => {
+    const s = useKillerStore.getState();
+    if (!s.isHost) return;
+    const newVotes = { ...s.votes, [data.playerId]: data.continueGame };
+    useKillerStore.setState({ votes: newVotes });
+
+    const votedNo = Object.values(newVotes).some((v) => v === false);
+    const allYes = Object.keys(newVotes).length >= s.voteNeeded && Object.values(newVotes).every((v) => v === true);
+
+    if (votedNo) {
+      send(EVENTS.VOTE_RESULT, { votes: newVotes, needed: s.voteNeeded, resolved: true, continueGame: false });
+      useKillerStore.setState({ voteActive: false, votes: {}, votePlayerName: "", phase: "lobby" });
+      myVoted = false;
+    } else if (allYes) {
+      send(EVENTS.VOTE_RESULT, { votes: newVotes, needed: s.voteNeeded, resolved: true, continueGame: true });
+      useKillerStore.setState({ voteActive: false, votes: {}, votePlayerName: "" });
+      myVoted = false;
+      // Resume play with the remaining players
+      const fresh = useKillerStore.getState();
+      doBeginTurn(fresh.currentTurnIndex, fresh.round);
+    } else {
+      send(EVENTS.VOTE_RESULT, { votes: newVotes, needed: s.voteNeeded, resolved: false });
+    }
+  });
+
+  // ── VOTE_RESULT — clients mirror the tally ──────────────────────────────────
+  ch.bind(EVENTS.VOTE_RESULT, (data: {
+    votes: Record<string, boolean>; needed: number; resolved: boolean; continueGame?: boolean;
+  }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return; // host already updated
+    useKillerStore.setState({ votes: data.votes, voteNeeded: data.needed });
+    if (data.resolved) {
+      myVoted = false;
+      if (data.continueGame) {
+        useKillerStore.setState({ voteActive: false, votes: {}, votePlayerName: "" });
+      } else {
+        useKillerStore.setState({ voteActive: false, phase: "lobby" });
+      }
+    }
+  });
+}
+
+export function resetBindings() {
+  bound = false;
+  myVoted = false;
+}

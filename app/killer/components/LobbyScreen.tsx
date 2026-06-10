@@ -1,9 +1,11 @@
 "use client";
 import { useState, useCallback } from "react";
-import PlayerAvatar from "./PlayerAvatar";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore, KillerPlayer } from "@/lib/killerStore";
-import { getPusherClient, EVENTS } from "@/lib/pusherClient";
+import { connectRoom, send, isConfigured } from "@/lib/realtime";
+import { initBindings } from "@/lib/gameLogic";
+import { EVENTS } from "@/lib/pusherClient";
+import PlayerAvatar from "./PlayerAvatar";
 
 interface Props {
   onGameStart: () => void;
@@ -29,78 +31,38 @@ export default function LobbyScreen({ onGameStart }: Props) {
   const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // ── Create room (host) ──────────────────────────────────────────────────────
   const createRoom = useCallback(async () => {
     if (!nameInput.trim()) return;
     setConnecting(true);
+    setJoinError("");
 
     const code = generateRoomCode();
     const playerId = generatePlayerId();
     const hostPlayer: KillerPlayer = {
-      id: playerId,
-      name: nameInput.trim(),
-      lives: 3,
-      isEliminated: false,
-      isTyping: false,
-      isHost: true,
-      isSpectating: false,
+      id: playerId, name: nameInput.trim(), lives: 3,
+      isEliminated: false, isTyping: false, isHost: true, isSpectating: false,
     };
 
-    store.setRoomCode(code);
-    store.setMyPlayerId(playerId);
-    store.setIsHost(true);
-    store.setPlayers([hostPlayer]);
+    useKillerStore.setState({
+      roomCode: code,
+      myPlayerId: playerId,
+      isHost: true,
+      players: [hostPlayer],
+    });
 
-    const pusher = getPusherClient();
-    if (pusher) {
-      const channelName = `killer-${code}`;
-      const channel = pusher.subscribe(channelName);
-
-      // Timeout fallback — if Pusher doesn't connect in 4s, proceed anyway
-      const timeout = setTimeout(() => {
-        setConnecting(false);
-        store.setPhase("lobby");
-        setMode("create");
-      }, 4000);
-
-      channel.bind("pusher:subscription_succeeded", () => {
-        clearTimeout(timeout);
-        setConnecting(false);
-        store.setPhase("lobby");
-        setMode("create");
-      });
-      channel.bind("pusher:subscription_error", () => {
-        clearTimeout(timeout);
-        setConnecting(false);
-        store.setPhase("lobby");
-        setMode("create");
-      });
-      channel.bind(EVENTS.PLAYER_JOIN, (data: { playerId: string; name: string }) => {
-        const currentPlayers = useKillerStore.getState().players;
-        const already = currentPlayers.find((p) => p.id === data.playerId);
-        if (already) return;
-        const updated = [
-          ...currentPlayers,
-          { id: data.playerId, name: data.name, lives: 3, isEliminated: false, isTyping: false, isHost: false, isSpectating: false },
-        ];
-        store.setPlayers(updated);
-        fetch("/api/pusher/trigger", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            channel: channelName,
-            event: EVENTS.GAME_STATE,
-            data: { players: updated },
-          }),
-        });
-      });
-    } else {
-      // No Pusher — local mode
-      store.setPhase("lobby");
-      setMode("create");
-      setConnecting(false);
+    if (isConfigured()) {
+      const ok = await connectRoom(code);
+      if (ok) initBindings();
+      // Even if Pusher fails, proceed — host can play locally
     }
-  }, [nameInput, store]);
 
+    setConnecting(false);
+    useKillerStore.setState({ phase: "lobby" });
+    setMode("create");
+  }, [nameInput]);
+
+  // ── Join room (client) ──────────────────────────────────────────────────────
   const joinRoom = useCallback(async () => {
     if (!nameInput.trim() || codeInput.length !== 4) return;
     setConnecting(true);
@@ -109,77 +71,40 @@ export default function LobbyScreen({ onGameStart }: Props) {
     const code = codeInput.toUpperCase();
     const playerId = generatePlayerId();
 
-    store.setRoomCode(code);
-    store.setMyPlayerId(playerId);
-    store.setIsHost(false);
-
-    const pusher = getPusherClient();
-    if (pusher) {
-      const channelName = `killer-${code}`;
-      const channel = pusher.subscribe(channelName);
-
-      const timeout = setTimeout(() => {
-        setConnecting(false);
-        setJoinError("Could not connect. Check the room code and try again.");
-      }, 6000);
-
-      channel.bind("pusher:subscription_succeeded", () => {
-        clearTimeout(timeout);
-        // Announce join to host
-        fetch("/api/pusher/trigger", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            channel: channelName,
-            event: EVENTS.PLAYER_JOIN,
-            data: { playerId, name: nameInput.trim() },
-          }),
-        });
-        setConnecting(false);
-        store.setPhase("lobby");
-        setMode("join");
-      });
-      channel.bind("pusher:subscription_error", () => {
-        clearTimeout(timeout);
-        setConnecting(false);
-        setJoinError("Room not found. Check the code and try again.");
-      });
-      channel.bind(EVENTS.GAME_STATE, (data: { players: KillerPlayer[] }) => {
-        store.setPlayers(data.players);
-      });
-      channel.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[] }) => {
-        store.setTurnOrder(data.order);
-        store.setPlayers(data.players);
-        store.setPhase("order_reveal");
-        onGameStart();
-      });
-    } else {
-      setConnecting(false);
-      setJoinError("Pusher not configured — cannot join a remote room.");
-    }
-  }, [nameInput, codeInput, store, onGameStart]);
-
-  const addLocalPlayer = () => {
-    if (!nameInput.trim() || store.players.length >= 8) return;
-    const newP: KillerPlayer = {
-      id: generatePlayerId(),
-      name: nameInput.trim(),
-      lives: 3,
-      isEliminated: false,
-      isTyping: false,
+    useKillerStore.setState({
+      roomCode: code,
+      myPlayerId: playerId,
       isHost: false,
-      isSpectating: false,
-    };
-    store.setPlayers([...store.players, newP]);
-    setNameInput("");
-  };
+    });
+
+    if (!isConfigured()) {
+      setConnecting(false);
+      setJoinError("Network play not configured.");
+      return;
+    }
+
+    const ok = await connectRoom(code);
+    if (!ok) {
+      setConnecting(false);
+      setJoinError("Could not connect. Check the code and try again.");
+      useKillerStore.setState({ roomCode: "" });
+      return;
+    }
+
+    initBindings();
+    // Announce ourselves to the host
+    send(EVENTS.PLAYER_JOIN, { playerId, name: nameInput.trim() });
+
+    setConnecting(false);
+    useKillerStore.setState({ phase: "lobby" });
+    setMode("join");
+  }, [nameInput, codeInput]);
 
   const removePlayer = (id: string) => {
-    store.setPlayers(store.players.filter((p) => p.id !== id || p.isHost));
+    useKillerStore.setState((s) => ({ players: s.players.filter((p) => p.id !== id || p.isHost) }));
   };
 
-  // ── CHOOSE MODE ──────────────────────────────────────────────────────────
-
+  // ── CHOOSE ──────────────────────────────────────────────────────────────────
   if (mode === "choose") {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
@@ -220,8 +145,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
     );
   }
 
-  // ── JOIN MODE ────────────────────────────────────────────────────────────
-
+  // ── JOIN (pre-connect form) ────────────────────────────────────────────────
   if (mode === "join" && store.phase !== "lobby") {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
@@ -259,8 +183,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
             style={{
               background: nameInput.trim() && codeInput.length === 4
-                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)"
-                : "#161B23",
+                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
               color: nameInput.trim() && codeInput.length === 4 ? "#080A0F" : "#4A5568",
               border: "1px solid #1E2530",
             }}
@@ -274,27 +197,25 @@ export default function LobbyScreen({ onGameStart }: Props) {
     );
   }
 
-  // ── WAITING IN LOBBY (joined, waiting for host) ──────────────────────────
-
+  // ── JOINED — waiting for host ──────────────────────────────────────────────
   if (mode === "join" && store.phase === "lobby") {
     return (
-      <div className="flex flex-col h-full px-6 pt-safe">
+      <div className="flex flex-col h-full px-6">
         <div className="flex flex-col items-center pt-16 pb-8">
           <span className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Waiting for host to start</span>
-          <h2 className="font-display font-black text-5xl uppercase gradient-text">
-            {store.roomCode}
-          </h2>
+          <h2 className="font-display font-black text-5xl uppercase gradient-text">{store.roomCode}</h2>
         </div>
-        <PlayerList players={store.players} canRemove={false} />
-        <div className="mt-auto pb-8 text-center">
+        <div className="flex-1 scroll-area">
+          <PlayerList players={store.players} canRemove={false} myId={store.myPlayerId} />
+        </div>
+        <div className="pb-8 text-center">
           <p className="font-body text-xs" style={{ color: "#4A5568" }}>⚽ Get ready to play…</p>
         </div>
       </div>
     );
   }
 
-  // ── CREATE MODE — name entry before room exists ──────────────────────────
-
+  // ── CREATE (pre-room name form) ────────────────────────────────────────────
   if (mode === "create" && store.phase !== "lobby") {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
@@ -319,8 +240,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
             style={{
               background: nameInput.trim()
-                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)"
-                : "#161B23",
+                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
               color: nameInput.trim() ? "#080A0F" : "#4A5568",
               border: "1px solid #1E2530",
             }}
@@ -334,15 +254,13 @@ export default function LobbyScreen({ onGameStart }: Props) {
     );
   }
 
-  // ── HOST LOBBY ────────────────────────────────────────────────────────────
-
+  // ── HOST LOBBY ──────────────────────────────────────────────────────────────
   return (
     <div className="flex flex-col h-full px-6">
       {/* Room code header */}
       <div className="pt-10 pb-4">
         <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Room Code</p>
         <div className="flex items-center gap-3">
-          {/* Code + copy + whatsapp inline */}
           <h2 className="font-display font-black text-5xl uppercase gradient-text leading-none flex-1">{store.roomCode}</h2>
 
           {/* Copy button */}
@@ -385,10 +303,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
             style={{ background: "#25D366" }}
             onClick={() => {
               const url = typeof window !== "undefined" ? window.location.origin + "/killer" : "";
-              const msg = `Join my Prem Killer room! 🏆⚽
-
-Go to: ${url}
-Room code: *${store.roomCode}*`;
+              const msg = `Join my Prem Killer room! 🏆⚽\n\nGo to: ${url}\nRoom code: *${store.roomCode}*`;
               window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
             }}
           >
@@ -405,69 +320,36 @@ Room code: *${store.roomCode}*`;
         </div>
       </div>
 
+      <p className="font-body text-xs mb-6" style={{ color: "#4A5568" }}>
+        Share the code — friends join on their own device
+      </p>
+
       {/* Player list */}
       <div className="flex-1 scroll-area">
-        <PlayerList
-          players={store.players}
-          canRemove={true}
-          onRemove={removePlayer}
-          myId={store.myPlayerId}
-        />
-
-        {/* Add local player (for same-device play) */}
-        {!store.pusherConfigured && store.players.length < 8 && (
-          <div className="mt-4">
-            <p className="font-body text-xs mb-2 uppercase tracking-widest" style={{ color: "#4A5568" }}>
-              Add player (local)
-            </p>
-            <div className="flex gap-2">
-              <input
-                className="flex-1 rounded-xl px-4 py-3 font-body text-white text-sm"
-                style={{ background: "#161B23", border: "1px solid #1E2530" }}
-                placeholder="Player name"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && addLocalPlayer()}
-              />
-              <button
-                className="btn-press px-4 py-3 rounded-xl font-body font-bold text-sm"
-                style={{ background: "#00D4FF", color: "#080A0F" }}
-                onClick={addLocalPlayer}
-              >
-                Add
-              </button>
-            </div>
-          </div>
-        )}
+        <PlayerList players={store.players} canRemove={true} onRemove={removePlayer} myId={store.myPlayerId} />
       </div>
 
-      {/* Start button + WhatsApp share */}
-      <div className="pb-10 pt-4 flex flex-col gap-3">
+      {/* Start button */}
+      <div className="pb-10 pt-4">
         <button
           className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase tracking-wide"
           style={{
             background: store.players.length >= 2
-              ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)"
-              : "#161B23",
+              ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
             color: store.players.length >= 2 ? "#080A0F" : "#4A5568",
             border: store.players.length >= 2 ? "none" : "1px solid #1E2530",
           }}
           onClick={store.players.length >= 2 ? onGameStart : undefined}
           disabled={store.players.length < 2}
         >
-          {store.players.length < 2 ? "Need 2+ players" : `Start Game ⚽`}
+          {store.players.length < 2 ? "Need 2+ players" : "Start Game ⚽"}
         </button>
       </div>
     </div>
   );
 }
 
-function PlayerList({
-  players,
-  canRemove,
-  onRemove,
-  myId,
-}: {
+function PlayerList({ players, canRemove, onRemove, myId }: {
   players: KillerPlayer[];
   canRemove: boolean;
   onRemove?: (id: string) => void;
@@ -499,7 +381,6 @@ function PlayerList({
               </div>
             </div>
             <div className="flex items-center gap-3">
-              {/* Lives */}
               <div className="flex gap-1">
                 {Array.from({ length: 3 }).map((_, li) => (
                   <span key={li} style={{ fontSize: "12px", opacity: li < p.lives ? 1 : 0.2 }}>❤️</span>

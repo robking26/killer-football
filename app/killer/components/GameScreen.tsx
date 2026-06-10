@@ -3,44 +3,26 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
-import { validateAnswer, getSampleAnswers } from "@/lib/killerQuestions";
+import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail } from "@/lib/gameLogic";
 import PlayerCard from "./PlayerCard";
 import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
 import { useLeaveIntercept, LeaveConfirmDialog, RejoinVoteOverlay } from "./LeaveConfirm";
-import { EVENTS } from "@/lib/pusherClient";
-import type { Channel } from "pusher-js";
 
-interface Props {
-  pusherChannel:      Channel | null;
-  onBeginTurn:        (index: number, round: number) => void;
-  onSubmitAnswer:     (playerId: string, answer: string) => void;
-  onAttemptEightBall: (playerId: string, answer: string) => void;
-  onLeave:            () => void;
-  onVote:             (continueGame: boolean) => void;
-  myVotedRef:         React.MutableRefObject<boolean>;
+interface ResultState extends Partial<ResultDetail> {
+  show: boolean;
+  playerName: string;
+  correct: boolean;
 }
 
-interface ResultState {
-  show:           boolean;
-  playerName:     string;
-  correct:        boolean;
-  answer?:        string;
-  sampleAnswers?: string[];
-  timedOut?:      boolean;
-  remainingLives?: number;
-  isEliminated?:  boolean;
-}
-
-export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onVote, myVotedRef }: Props) {
-  const store          = useKillerStore();
-  const [inputVal,     setInputVal]    = useState("");
-  const [suggestions,  setSuggestions] = useState<{ id: string; name: string }[]>([]);
-  const usedIds        = useRef<Set<string>>(new Set());
-  const typingTimeout  = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [showLeave,    setShowLeave]   = useState(false);
+export default function GameScreen() {
+  const store = useKillerStore();
+  const [inputVal, setInputVal] = useState("");
+  const [suggestions, setSuggestions] = useState<{ id: string; name: string }[]>([]);
+  const usedIds = useRef<Set<string>>(new Set());
+  const [showLeave, setShowLeave] = useState(false);
   const [result, setResult] = useState<ResultState>({ show: false, playerName: "", correct: false });
-  const [justLostLife,   setJustLostLife]   = useState<string | null>(null);
+  const [justLostLife, setJustLostLife] = useState<string | null>(null);
   const [justEliminated, setJustEliminated] = useState<string | null>(null);
 
   useLeaveIntercept(true, () => setShowLeave(true));
@@ -51,80 +33,45 @@ export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onV
   const activePlayers = store.getActivePlayers();
 
   // Vote state
-  const voteActive     = useKillerStore(s => s.voteActive);
-  const votePlayerName = useKillerStore(s => s.votePlayerName);
-  const votes          = useKillerStore(s => s.votes);
-  const voteNeeded     = useKillerStore(s => s.voteNeeded);
-  const votesFor       = Object.values(votes).filter(v => v === true).length;
-  const hasVoted       = myVotedRef.current;
+  const voteActive     = useKillerStore((s) => s.voteActive);
+  const votePlayerName = useKillerStore((s) => s.votePlayerName);
+  const votes          = useKillerStore((s) => s.votes);
+  const voteNeeded     = useKillerStore((s) => s.voteNeeded);
+  const votesFor       = Object.values(votes).filter((v) => v === true).length;
 
-  // Non-host: receive result events
+  // Result overlay — fed by gameLogic emitter (host AND clients)
   useEffect(() => {
-    if (!pusherChannel || store.isHost) return undefined;
+    const unsub = onResult((r: ResultDetail) => {
+      if (!r.correct) setJustLostLife(r.playerId);
+      if (r.isEliminated) setJustEliminated(r.playerId);
+      setResult({ show: true, ...r });
+      setTimeout(() => {
+        setResult((prev) => ({ ...prev, show: false }));
+        setJustLostLife(null);
+        setJustEliminated(null);
+      }, 3000);
+    });
+    return unsub;
+  }, []);
 
-    const onResult = (data: {
-      playerId: string; playerName: string; correct: boolean; answer: string;
-      remainingLives: number; isEliminated: boolean; sampleAnswers: string[]; timedOut?: boolean;
-    }) => {
-      if (!data.correct) setJustLostLife(data.playerId);
-      if (data.isEliminated) setJustEliminated(data.playerId);
-      setResult({
-        show: true, playerName: data.playerName, correct: data.correct,
-        answer: data.answer, sampleAnswers: data.sampleAnswers ?? [],
-        timedOut: data.timedOut, remainingLives: data.remainingLives, isEliminated: data.isEliminated,
-      });
-      setTimeout(() => { setResult(r => ({ ...r, show: false })); setJustLostLife(null); setJustEliminated(null); }, 3500);
-    };
-
-    pusherChannel.bind(EVENTS.ANSWER_RESULT, onResult);
-    return () => { pusherChannel.unbind(EVENTS.ANSWER_RESULT, onResult); };
-  }, [pusherChannel, store.isHost]);
-
-  // Typing broadcast
+  // Typing + autocomplete
   const handleTyping = useCallback((val: string) => {
     setInputVal(val);
     setSuggestions(val.length >= 2 ? searchPlayers(val, usedIds.current).slice(0, 4) : []);
-    if (!myPlayer?.id) return;
-    const rc = store.roomCode;
-    if (val.length > 0) {
-      fetch("/api/pusher/trigger", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel: `killer-${rc}`, event: EVENTS.TYPING_START, data: { playerId: myPlayer.id } }) });
-    }
-    if (typingTimeout.current) clearTimeout(typingTimeout.current);
-    typingTimeout.current = setTimeout(() => {
-      fetch("/api/pusher/trigger", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel: `killer-${rc}`, event: EVENTS.TYPING_STOP, data: { playerId: myPlayer.id } }) });
-    }, 1500);
-  }, [myPlayer, store.roomCode]);
+    if (val.length > 0) sendTyping();
+  }, []);
 
-  // Submit answer
+  // Submit
   const submit = useCallback((name: string) => {
-    if (!isMyTurn || !store.turnActive || !myPlayer) return;
+    if (!isMyTurn || !store.turnActive) return;
     setSuggestions([]);
     setInputVal("");
     usedIds.current.add(name.toLowerCase());
+    sendAnswer(name);
+  }, [isMyTurn, store.turnActive]);
 
-    if (store.isHost) {
-      const correct  = validateAnswer(store.currentQuestion!, name);
-      const player   = store.players.find(p => p.id === myPlayer.id)!;
-      const newLives = correct ? player.lives : player.lives - 1;
-      if (!correct) setJustLostLife(myPlayer.id);
-      if (newLives <= 0) setJustEliminated(myPlayer.id);
-      setResult({
-        show: true, playerName: player.name, correct, answer: name,
-        sampleAnswers: correct ? [] : getSampleAnswers(store.currentQuestion!, 5),
-        remainingLives: Math.max(0, newLives), isEliminated: newLives <= 0,
-      });
-      setTimeout(() => { setResult(r => ({ ...r, show: false })); setJustLostLife(null); setJustEliminated(null); }, 3500);
-      onSubmitAnswer(myPlayer.id, name);
-    } else {
-      fetch("/api/pusher/trigger", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel: `killer-${store.roomCode}`, event: EVENTS.SUBMIT_ANSWER, data: { playerId: myPlayer.id, answer: name } }) });
-    }
-  }, [isMyTurn, store, myPlayer, onSubmitAnswer]);
-
-  const turnOrderDisplay = store.turnOrder.map(id => store.players.find(p => p.id === id)).filter(Boolean);
-  const activeIdx        = store.currentTurnIndex % Math.max(activePlayers.length, 1);
+  const turnOrderDisplay = store.turnOrder.map((id) => store.players.find((p) => p.id === id)).filter(Boolean);
+  const activeIdx = store.currentTurnIndex % Math.max(activePlayers.length, 1);
 
   return (
     <div className="flex flex-col" style={{ height: "100dvh" }}>
@@ -166,7 +113,7 @@ export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onV
         {/* Question card */}
         <AnimatePresence mode="wait">
           {store.currentQuestion && store.turnActive && (
-            <motion.div key={store.currentTurnIndex}
+            <motion.div key={`${store.round}-${store.currentTurnIndex}`}
               initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}
               className="rounded-2xl overflow-hidden"
               style={{ background: "#161B23", border: "1px solid #1E2530" }}>
@@ -196,8 +143,8 @@ export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onV
                       style={{ background: "#0F1318", border: "1px solid rgba(0,212,255,0.3)" }}
                       placeholder="Search player name…"
                       value={inputVal}
-                      onChange={e => handleTyping(e.target.value)}
-                      onKeyDown={e => e.key === "Enter" && inputVal.trim() && submit(inputVal.trim())}
+                      onChange={(e) => handleTyping(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && inputVal.trim() && submit(inputVal.trim())}
                       autoComplete="off" autoCorrect="off" spellCheck={false}
                     />
                     <AnimatePresence>
@@ -206,7 +153,7 @@ export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onV
                           initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
                           className="absolute bottom-full left-0 right-0 mb-1 rounded-xl overflow-hidden z-50"
                           style={{ background: "#1E2530", border: "1px solid #2A3340" }}>
-                          {suggestions.map(s => (
+                          {suggestions.map((s) => (
                             <button key={s.id}
                               className="w-full px-4 py-3.5 text-left font-body text-sm text-white border-b last:border-0"
                               style={{ borderColor: "#2A3340" }}
@@ -244,8 +191,8 @@ export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onV
           <div className="flex flex-col gap-2">
             {turnOrderDisplay.map((player, i) => {
               if (!player) return null;
-              const isActive  = (i % Math.max(activePlayers.length, 1)) === activeIdx && !player.isEliminated;
-              const globalIdx = store.players.findIndex(p => p.id === player.id);
+              const isActive = (i % Math.max(activePlayers.length, 1)) === activeIdx && !player.isEliminated;
+              const globalIdx = store.players.findIndex((p) => p.id === player.id);
               return (
                 <PlayerCard key={player.id} player={player} isActive={isActive}
                   position={i + 1} avatarIndex={globalIdx >= 0 ? globalIdx : i}
@@ -259,12 +206,12 @@ export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onV
         <div style={{ height: 120 }} />
       </div>
 
-      {/* ── Leave confirm dialog ─────────────────────────────────────────────── */}
+      {/* ── Leave confirm ───────────────────────────────────────────────────── */}
       <AnimatePresence>
         {showLeave && !voteActive && (
           <LeaveConfirmDialog
             onStay={() => setShowLeave(false)}
-            onLeave={() => { setShowLeave(false); onLeave(); }}
+            onLeave={() => { setShowLeave(false); doLeaveGame(); }}
           />
         )}
       </AnimatePresence>
@@ -275,12 +222,12 @@ export default function GameScreen({ pusherChannel, onSubmitAnswer, onLeave, onV
           reconnectedName={votePlayerName}
           votesFor={votesFor}
           voteNeeded={voteNeeded}
-          hasVoted={hasVoted}
-          onVote={(continueGame) => { onVote(continueGame); }}
+          hasVoted={hasVoted()}
+          onVote={castVote}
         />
       )}
 
-      {/* ── Result overlay ───────────────────────────────────────────────────── */}
+      {/* ── Result overlay ──────────────────────────────────────────────────── */}
       <ResultOverlay
         show={result.show} playerName={result.playerName} correct={result.correct}
         answer={result.answer} sampleAnswers={result.sampleAnswers}
