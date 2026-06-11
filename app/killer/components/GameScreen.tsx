@@ -131,7 +131,7 @@ export default function GameScreen() {
             )}
           </div>
           {store.turnActive && store.timerStartedAt && (
-            <TimerRing startedAt={store.timerStartedAt} duration={60000} size={64} onUrgentChange={setUrgent} />
+            <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} onUrgentChange={setUrgent} />
           )}
         </div>
         {/* Difficulty strip */}

@@ -122,12 +122,12 @@ export function doBeginTurn(turnIndex: number, round: number) {
     turnIndex: idx,
     round,
     timerStartedAt,
-    timerDuration: 60000,
+    timerDuration: 30000,
     usedPlayerIds: useKillerStore.getState().usedPlayerIds,
   });
 
   if (timerHandle) clearTimeout(timerHandle);
-  timerHandle = setTimeout(() => doHandleResult(activeId, "", false, true, question), 60500);
+  timerHandle = setTimeout(() => doHandleResult(activeId, "", false, true, question), 30500);
 }
 
 // ── HOST: process an answer ────────────────────────────────────────────────────

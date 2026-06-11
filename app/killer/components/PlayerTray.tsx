@@ -36,9 +36,19 @@ function Lives({ lives, flash }: { lives: number; flash: boolean }) {
 
 export default function PlayerTray({ players, turnOrder, activePlayerId, nextPlayerId, myPlayerId, justLostLife }: Props) {
   const byId = (id: string) => players.find((p) => p.id === id);
-  const ordered = turnOrder.map(byId).filter(Boolean) as KillerPlayer[];
 
-  const stillIn = ordered.filter((p) => !p.isEliminated);
+  // Still-in players, rotated so the player answering is on top, then the next
+  // in the round-robin, and so on (skipping eliminated).
+  const n = turnOrder.length;
+  let startIdx = turnOrder.indexOf(activePlayerId);
+  if (startIdx < 0) startIdx = 0;
+  const stillIn: KillerPlayer[] = [];
+  for (let k = 0; k < n; k++) {
+    const p = byId(turnOrder[(startIdx + k) % n]);
+    if (p && !p.isEliminated) stillIn.push(p);
+  }
+
+  // Eliminated players at the bottom, in order of elimination.
   const out = players
     .filter((p) => p.isEliminated)
     .sort((a, b) => (a.eliminatedAt ?? 0) - (b.eliminatedAt ?? 0));
