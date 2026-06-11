@@ -1,12 +1,13 @@
 "use client";
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
-import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail } from "@/lib/gameLogic";
+import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall } from "@/lib/gameLogic";
 import PlayerCard from "./PlayerCard";
 import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
+import EightBallCard from "./EightBallCard";
 import { useLeaveIntercept, LeaveConfirmDialog, RejoinVoteOverlay } from "./LeaveConfirm";
 
 interface ResultState extends Partial<ResultDetail> {
@@ -19,7 +20,8 @@ export default function GameScreen() {
   const store = useKillerStore();
   const [inputVal, setInputVal] = useState("");
   const [suggestions, setSuggestions] = useState<{ id: string; name: string }[]>([]);
-  const usedIds = useRef<Set<string>>(new Set());
+  // Shared across devices — host broadcasts it in QUESTION_START / EIGHT_BALL_UPDATE.
+  const excludeIds = useMemo(() => new Set(store.usedPlayerIds), [store.usedPlayerIds]);
   const [showLeave, setShowLeave] = useState(false);
   const [result, setResult] = useState<ResultState>({ show: false, playerName: "", correct: false });
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
@@ -30,7 +32,6 @@ export default function GameScreen() {
   const activePlayer  = store.getActivePlayer();
   const myPlayer      = store.getMyPlayer();
   const isMyTurn      = store.isMyTurn();
-  const activePlayers = store.getActivePlayers();
 
   // Vote state
   const voteActive     = useKillerStore((s) => s.voteActive);
@@ -54,24 +55,29 @@ export default function GameScreen() {
     return unsub;
   }, []);
 
-  // Typing + autocomplete
+  // Typing + autocomplete (filtered against shared used-player ids)
   const handleTyping = useCallback((val: string) => {
     setInputVal(val);
-    setSuggestions(val.length >= 2 ? searchPlayers(val, usedIds.current).slice(0, 4) : []);
+    setSuggestions(val.length >= 2 ? searchPlayers(val, excludeIds).slice(0, 4) : []);
     if (val.length > 0) sendTyping();
-  }, []);
+  }, [excludeIds]);
 
   // Submit
   const submit = useCallback((name: string) => {
     if (!isMyTurn || !store.turnActive) return;
     setSuggestions([]);
     setInputVal("");
-    usedIds.current.add(name.toLowerCase());
     sendAnswer(name);
   }, [isMyTurn, store.turnActive]);
 
+  // Ask the host for an 8-ball question once it's my turn and one's available.
+  useEffect(() => {
+    if (isMyTurn && store.turnActive && store.eightBallAvailable && !store.eightBallQuestion) {
+      requestEightBall();
+    }
+  }, [isMyTurn, store.turnActive, store.eightBallAvailable, store.eightBallQuestion]);
+
   const turnOrderDisplay = store.turnOrder.map((id) => store.players.find((p) => p.id === id)).filter(Boolean);
-  const activeIdx = store.currentTurnIndex % Math.max(activePlayers.length, 1);
 
   return (
     <div className="flex flex-col" style={{ height: "100dvh" }}>
@@ -185,13 +191,25 @@ export default function GameScreen() {
           )}
         </AnimatePresence>
 
+        {/* 8-ball bonus card */}
+        {store.eightBallAvailable && (
+          <EightBallCard
+            question={store.eightBallQuestion}
+            available={store.eightBallAvailable}
+            isMyTurn={isMyTurn && !!myPlayer && !myPlayer.isEliminated && store.turnActive}
+            usedPlayerIds={excludeIds}
+            outcome={store.eightBallResult}
+            onAttempt={(name) => requestEightBall(name)}
+          />
+        )}
+
         {/* Player list */}
         <div>
           <p className="font-body text-xs uppercase tracking-widest mb-3" style={{ color: "#4A5568" }}>Players</p>
           <div className="flex flex-col gap-2">
             {turnOrderDisplay.map((player, i) => {
               if (!player) return null;
-              const isActive = (i % Math.max(activePlayers.length, 1)) === activeIdx && !player.isEliminated;
+              const isActive = player.id === store.activePlayerId && !player.isEliminated;
               const globalIdx = store.players.findIndex((p) => p.id === player.id);
               return (
                 <PlayerCard key={player.id} player={player} isActive={isActive}

@@ -35,6 +35,7 @@ export const EVENTS = {
   // Client → host (via trigger API)
   PLAYER_JOIN: "client-player-join",
   SUBMIT_ANSWER: "client-submit-answer",
+  REQUEST_EIGHT_BALL: "client-request-eight-ball",
   TYPING_START: "client-typing-start",
   TYPING_STOP: "client-typing-stop",
   HOST_READY: "client-host-ready",

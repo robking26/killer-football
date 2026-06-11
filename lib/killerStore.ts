@@ -42,7 +42,8 @@ export interface GameState {
 
   // Round
   round: number;
-  currentTurnIndex: number; // index into turnOrder (skipping eliminated)
+  currentTurnIndex: number; // index into turnOrder of the active player
+  activePlayerId: string;   // authoritative — set by the host, mirrored by clients
   currentQuestion: KillerQuestion | null;
   timerStartedAt: number | null; // ms timestamp
   timerDuration: number; // ms, always 30000
@@ -52,6 +53,11 @@ export interface GameState {
   eightBallAvailable: boolean;
   eightBallQuestion: KillerQuestion | null;
   eightBallAttempted: boolean; // current question attempt in progress
+  eightBallResult: { playerId: string; playerName: string; correct: boolean } | null;
+
+  // Player ids already named this game (shared across devices so no answer
+  // is reused). Stored as an array for Pusher serialization.
+  usedPlayerIds: string[];
 
   // Results
   lastResult: TurnResult | null;
@@ -86,6 +92,8 @@ export interface GameState {
   setEightBallAvailable: (v: boolean) => void;
   setEightBallQuestion: (q: KillerQuestion | null) => void;
   setEightBallAttempted: (v: boolean) => void;
+  setEightBallResult: (r: GameState["eightBallResult"]) => void;
+  setUsedPlayerIds: (ids: string[]) => void;
 
   setLastResult: (r: TurnResult | null) => void;
   setWinner: (p: KillerPlayer | null) => void;
@@ -116,6 +124,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
 
   round: 1,
   currentTurnIndex: 0,
+  activePlayerId: "",
   currentQuestion: null,
   timerStartedAt: null,
   timerDuration: 30000,
@@ -124,6 +133,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   eightBallAvailable: true,
   eightBallQuestion: null,
   eightBallAttempted: false,
+  eightBallResult: null,
+  usedPlayerIds: [],
 
   lastResult: null,
   winner: null,
@@ -152,6 +163,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   setEightBallAvailable: (eightBallAvailable) => set({ eightBallAvailable }),
   setEightBallQuestion: (eightBallQuestion) => set({ eightBallQuestion }),
   setEightBallAttempted: (eightBallAttempted) => set({ eightBallAttempted }),
+  setEightBallResult: (eightBallResult) => set({ eightBallResult }),
+  setUsedPlayerIds: (usedPlayerIds) => set({ usedPlayerIds }),
 
   setLastResult: (lastResult) => set({ lastResult }),
   setWinner: (winner) => set({ winner }),
@@ -162,9 +175,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   setVoteNeeded: (voteNeeded) => set({ voteNeeded }),
 
   getActivePlayer: () => {
-    const { turnOrder, currentTurnIndex, players } = get();
-    const id = turnOrder[currentTurnIndex];
-    return players.find((p) => p.id === id) ?? null;
+    const { activePlayerId, players } = get();
+    return players.find((p) => p.id === activePlayerId) ?? null;
   },
 
   getMyPlayer: () => {
@@ -173,8 +185,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   },
 
   isMyTurn: () => {
-    const { myPlayerId, turnOrder, currentTurnIndex } = get();
-    return turnOrder[currentTurnIndex] === myPlayerId;
+    const { myPlayerId, activePlayerId } = get();
+    return !!activePlayerId && activePlayerId === myPlayerId;
   },
 
   getActivePlayers: () => {

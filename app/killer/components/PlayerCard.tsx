@@ -55,7 +55,7 @@ export default function PlayerCard({ player, isActive, position, avatarIndex, ju
 
       {/* Lives */}
       <div className="flex gap-1 flex-shrink-0">
-        {Array.from({ length: 3 }).map((_, i) => (
+        {Array.from({ length: Math.min(Math.max(3, player.lives), 5) }).map((_, i) => (
           <motion.span
             key={i}
             animate={justLostLife && i === player.lives ? { scale: [1, 1.5, 0.8, 1] } : {}}

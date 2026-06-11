@@ -9,10 +9,11 @@ interface Props {
   available: boolean;
   isMyTurn: boolean;
   usedPlayerIds: Set<string>;
+  outcome?: { playerId: string; playerName: string; correct: boolean } | null;
   onAttempt: (answer: string) => void;
 }
 
-export default function EightBallCard({ question, available, isMyTurn, usedPlayerIds, onAttempt }: Props) {
+export default function EightBallCard({ question, available, isMyTurn, usedPlayerIds, outcome, onAttempt }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [input, setInput] = useState("");
   const [suggestions, setSuggestions] = useState<{ id: string; name: string }[]>([]);
@@ -33,9 +34,12 @@ export default function EightBallCard({ question, available, isMyTurn, usedPlaye
   const handleSelect = (name: string) => {
     setSuggestions([]);
     setInput("");
-    setExpanded(false);
+    // Stay expanded so the player sees the outcome / harder replacement question.
     onAttempt(name);
   };
+
+  // Feedback for the player who just attempted (only meaningful on their turn).
+  const showWrong = isMyTurn && outcome && !outcome.correct;
 
   return (
     <motion.div
@@ -62,8 +66,12 @@ export default function EightBallCard({ question, available, isMyTurn, usedPlaye
           <p className="font-display font-black text-lg uppercase leading-tight" style={{ color: "#FFB800" }}>
             The 8 Ball
           </p>
-          <p className="font-body text-xs" style={{ color: "#4A5568" }}>
-            {isMyTurn ? "Answer correctly — gain a life 💛" : "Available — wait your turn"}
+          <p className="font-body text-xs" style={{ color: showWrong ? "#FF3B3B" : "#4A5568" }}>
+            {showWrong
+              ? "Wrong — a harder question loaded 🔥"
+              : isMyTurn
+              ? "Answer correctly — gain a life 💛"
+              : "Available — wait your turn"}
           </p>
         </div>
         {isMyTurn && (
