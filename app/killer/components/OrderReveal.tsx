@@ -9,7 +9,7 @@ interface Props {
 }
 
 export default function OrderReveal({ onDone }: Props) {
-  const { turnOrder, players } = useKillerStore();
+  const { turnOrder, players, isHost } = useKillerStore();
   const [revealed, setRevealed] = useState<number>(-1);
   const [done, setDone] = useState(false);
 
@@ -20,22 +20,19 @@ export default function OrderReveal({ onDone }: Props) {
   useEffect(() => {
     if (ordered.length === 0) return;
 
-    // Reveal one by one
+    // Reveal one by one — then wait for the host to start (no auto-start).
     let i = 0;
     const interval = setInterval(() => {
       setRevealed(i);
       i++;
       if (i >= ordered.length) {
         clearInterval(interval);
-        setTimeout(() => {
-          setDone(true);
-          setTimeout(onDone, 800);
-        }, 1200);
+        setTimeout(() => setDone(true), 1000);
       }
     }, 600);
 
     return () => clearInterval(interval);
-  }, [ordered.length, onDone]);
+  }, [ordered.length]);
 
   return (
     <div style={{ height: "100dvh", overflowY: "auto" }}>
@@ -94,13 +91,23 @@ export default function OrderReveal({ onDone }: Props) {
         <AnimatePresence>
           {done && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="mt-10 flex-shrink-0"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-10 w-full max-w-sm flex-shrink-0"
             >
-              <p className="font-display font-black text-3xl uppercase gradient-text text-center">
-                Let&apos;s Go! ⚽
-              </p>
+              {isHost ? (
+                <button
+                  onClick={onDone}
+                  className="btn-press w-full py-5 rounded-2xl font-display font-black uppercase text-2xl tracking-wide"
+                  style={{ background: "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)", color: "#080A0F", boxShadow: "0 0 40px rgba(0,212,255,0.25)" }}
+                >
+                  Start Game ⚽
+                </button>
+              ) : (
+                <p className="font-body text-center text-sm" style={{ color: "#4A5568" }}>
+                  Waiting for the host to start…
+                </p>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

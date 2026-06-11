@@ -41,7 +41,7 @@ export default function WinnerScreen({ winner, players, onPlayAgain }: Props) {
     .sort((a, b) => (b.eliminatedAt ?? 0) - (a.eliminatedAt ?? 0)); // last out first (runner-up on top)
 
   return (
-    <div style={{ height: "100dvh", overflowY: "auto", position: "relative" }}>
+    <div style={{ height: "100dvh", overflowY: "auto", overflowX: "hidden", position: "relative", width: "100%" }}>
       {/* Gold ambient wash */}
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
         background: "radial-gradient(ellipse 80% 55% at 50% 38%, rgba(255,184,0,0.16), transparent 70%)" }} />
@@ -51,7 +51,7 @@ export default function WinnerScreen({ winner, players, onPlayAgain }: Props) {
 
         {/* ── Hero ─────────────────────────────────────────────────────────── */}
         <div className="relative flex flex-col items-center justify-center" style={{ paddingTop: 24 }}>
-          <div className="winner-rays" style={{ top: -40 }} />
+          <div className="winner-rays" />
 
           {/* Crown */}
           <motion.div
@@ -124,7 +124,7 @@ export default function WinnerScreen({ winner, players, onPlayAgain }: Props) {
                   </span>
                   <p className="font-body text-sm flex-1" style={{ color: i === 0 ? "#9BA3B8" : "#4A5568" }}>{p.name}</p>
                   <span className="font-body text-xs" style={{ color: "#4A5568" }}>
-                    {i === 0 ? "Runner-up" : `${ordinal(eliminated.length - i + 1)} place`}
+                    {i === 0 ? "Runner-up" : `${ordinal(i + 2)} place`}
                   </span>
                 </div>
               ))}

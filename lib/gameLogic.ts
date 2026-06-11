@@ -357,6 +357,7 @@ export function initBindings() {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host already set its own state
     useKillerStore.setState({
+      phase: "playing", // leave the draw page when the host starts the game
       activePlayerId: data.activePlayerId,
       currentQuestion: {
         description: data.question.description,
