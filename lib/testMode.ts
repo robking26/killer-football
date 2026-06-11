@@ -80,7 +80,7 @@ export function startTestGame(cfg: TestConfig): void {
     inputValue: "",
 
     usedPlayerIds: [],
-    eightBallAvailable: true,
+    eightBallAvailable: false,
     eightBallQuestion: null,
     eightBallResult: null,
     eightBallAttempted: false,
