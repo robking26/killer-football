@@ -17,6 +17,7 @@ export interface KillerPlayer {
   isTyping: boolean;
   isHost: boolean;
   isSpectating: boolean;
+  eliminatedAt?: number; // 1-based order of elimination (for the "out" list)
 }
 
 export interface TurnResult {

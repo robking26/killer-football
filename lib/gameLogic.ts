@@ -145,11 +145,18 @@ export function doHandleResult(
   // Mark the named player as used so nobody (on any device) can reuse them.
   if (answer) consumePlayer(answer);
 
+  const priorElim = s.players.filter((p) => p.isEliminated).length;
   const updPlayers = s.players.map((p) => {
     if (p.id !== playerId) return p;
     const lives = correct ? p.lives : p.lives - 1;
     const eliminated = lives <= 0;
-    return { ...p, lives: Math.max(0, lives), isEliminated: eliminated, isSpectating: eliminated };
+    return {
+      ...p,
+      lives: Math.max(0, lives),
+      isEliminated: eliminated,
+      isSpectating: eliminated,
+      eliminatedAt: eliminated ? (p.eliminatedAt ?? priorElim + 1) : p.eliminatedAt,
+    };
   });
   const player = updPlayers.find((p) => p.id === playerId)!;
 
@@ -478,17 +485,22 @@ export function initBindings() {
     const s = useKillerStore.getState();
     if (data.leftPlayerId === s.myPlayerId) return; // the leaver is gone anyway
     myVoted = false;
-    // Mark the leaver as eliminated
-    useKillerStore.setState((prev) => ({
+    // Mark the leaver as eliminated (recording their elimination order)
+    useKillerStore.setState((prev) => {
+      const priorElim = prev.players.filter((p) => p.isEliminated).length;
+      return {
       players: prev.players.map((p) =>
-        p.id === data.leftPlayerId ? { ...p, isEliminated: true, isSpectating: true, lives: 0 } : p
+        p.id === data.leftPlayerId
+          ? { ...p, isEliminated: true, isSpectating: true, lives: 0, eliminatedAt: p.eliminatedAt ?? priorElim + 1 }
+          : p
       ),
       voteActive: true,
       votePlayerName: data.playerName,
       votes: {},
       voteNeeded: data.needed,
       turnActive: false, // pause the game
-    }));
+      };
+    });
   });
 
   // ── VOTE_CONTINUE — host tallies ────────────────────────────────────────────

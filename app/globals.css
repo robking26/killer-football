@@ -101,6 +101,21 @@ body::before {
 .typing-dot:nth-child(2) { animation-delay: 0.2s; }
 .typing-dot:nth-child(3) { animation-delay: 0.4s; }
 
+@keyframes answeringPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.answering-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00D4FF;
+  box-shadow: 0 0 6px #00D4FF;
+  animation: answeringPulse 1s ease-in-out infinite;
+}
+
 /* Timer ring */
 @keyframes timerPulse {
   0%, 100% { opacity: 1; }

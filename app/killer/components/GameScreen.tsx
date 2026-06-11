@@ -4,11 +4,24 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
 import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall } from "@/lib/gameLogic";
-import PlayerCard from "./PlayerCard";
+import PlayerTray from "./PlayerTray";
 import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
 import EightBallCard from "./EightBallCard";
 import { useLeaveIntercept, LeaveConfirmDialog, RejoinVoteOverlay } from "./LeaveConfirm";
+
+// Next non-eliminated player after `activeId` in the round-robin (turn order).
+function nextInOrder(turnOrder: string[], players: { id: string; isEliminated: boolean }[], activeId: string): string {
+  const n = turnOrder.length;
+  const idx = turnOrder.indexOf(activeId);
+  if (idx < 0 || n === 0) return "";
+  const elim = new Set(players.filter((p) => p.isEliminated).map((p) => p.id));
+  for (let k = 1; k <= n; k++) {
+    const id = turnOrder[(idx + k) % n];
+    if (id !== activeId && !elim.has(id)) return id;
+  }
+  return "";
+}
 
 interface ResultState extends Partial<ResultDetail> {
   show: boolean;
@@ -25,13 +38,14 @@ export default function GameScreen() {
   const [showLeave, setShowLeave] = useState(false);
   const [result, setResult] = useState<ResultState>({ show: false, playerName: "", correct: false });
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
-  const [justEliminated, setJustEliminated] = useState<string | null>(null);
 
   useLeaveIntercept(true, () => setShowLeave(true));
 
   const activePlayer  = store.getActivePlayer();
   const myPlayer      = store.getMyPlayer();
   const isMyTurn      = store.isMyTurn();
+  const nextPlayerId  = nextInOrder(store.turnOrder, store.players, store.activePlayerId);
+  const nextPlayer    = store.players.find((p) => p.id === nextPlayerId) ?? null;
 
   // Vote state
   const voteActive     = useKillerStore((s) => s.voteActive);
@@ -44,12 +58,10 @@ export default function GameScreen() {
   useEffect(() => {
     const unsub = onResult((r: ResultDetail) => {
       if (!r.correct) setJustLostLife(r.playerId);
-      if (r.isEliminated) setJustEliminated(r.playerId);
       setResult({ show: true, ...r });
       setTimeout(() => {
         setResult((prev) => ({ ...prev, show: false }));
         setJustLostLife(null);
-        setJustEliminated(null);
       }, 3000);
     });
     return unsub;
@@ -77,21 +89,24 @@ export default function GameScreen() {
     }
   }, [isMyTurn, store.turnActive, store.eightBallAvailable, store.eightBallQuestion]);
 
-  const turnOrderDisplay = store.turnOrder.map((id) => store.players.find((p) => p.id === id)).filter(Boolean);
-
   return (
     <div className="flex flex-col" style={{ height: "100dvh" }}>
 
-      {/* ── Sticky header ──────────────────────────────────────────────────── */}
+      {/* ── Sticky header — focus on the player answering + who's next ───────── */}
       <div className="flex-shrink-0 px-5"
         style={{ background: "#080A0F", borderBottom: "1px solid #1E2530", paddingTop: "env(safe-area-inset-top, 16px)" }}>
-        <div className="flex items-center justify-between py-3">
-          <div>
+        <div className="flex items-center justify-between py-3 gap-3">
+          <div className="min-w-0">
             <p className="font-body text-xs uppercase tracking-widest" style={{ color: "#4A5568" }}>Round {store.round}</p>
-            <p className="font-display font-black text-xl uppercase text-white leading-tight">
+            <p className="font-display font-black text-xl uppercase text-white leading-tight truncate">
               {activePlayer?.name ?? "—"}
               <span className="font-body font-normal text-sm ml-2" style={{ color: "#4A5568" }}>to answer</span>
             </p>
+            {nextPlayer && (
+              <p className="font-body text-xs mt-0.5 truncate" style={{ color: "#4A5568" }}>
+                Up next: <span style={{ color: "#8A93A2" }}>{nextPlayer.name}</span>
+              </p>
+            )}
           </div>
           {store.turnActive && store.timerStartedAt && (
             <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} />
@@ -203,26 +218,17 @@ export default function GameScreen() {
           />
         )}
 
-        {/* Player list */}
-        <div>
-          <p className="font-body text-xs uppercase tracking-widest mb-3" style={{ color: "#4A5568" }}>Players</p>
-          <div className="flex flex-col gap-2">
-            {turnOrderDisplay.map((player, i) => {
-              if (!player) return null;
-              const isActive = player.id === store.activePlayerId && !player.isEliminated;
-              const globalIdx = store.players.findIndex((p) => p.id === player.id);
-              return (
-                <PlayerCard key={player.id} player={player} isActive={isActive}
-                  position={i + 1} avatarIndex={globalIdx >= 0 ? globalIdx : i}
-                  justLostLife={justLostLife === player.id}
-                  justEliminated={justEliminated === player.id} />
-              );
-            })}
-          </div>
-        </div>
-
-        <div style={{ height: 120 }} />
       </div>
+
+      {/* ── Compact player tray — pinned to the bottom, scrolls on its own ───── */}
+      <PlayerTray
+        players={store.players}
+        turnOrder={store.turnOrder}
+        activePlayerId={store.activePlayerId}
+        nextPlayerId={nextPlayerId}
+        myPlayerId={store.myPlayerId}
+        justLostLife={justLostLife}
+      />
 
       {/* ── Leave confirm ───────────────────────────────────────────────────── */}
       <AnimatePresence>
