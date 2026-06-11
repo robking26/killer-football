@@ -2,9 +2,23 @@
 // Module-level functions reading useKillerStore.getState() = zero stale closures.
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
 import { useKillerStore, KillerPlayer } from "./killerStore";
-import { generateQuestion, validateAnswer, getSampleAnswers } from "./killerQuestions";
+import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, KillerQuestion } from "./killerQuestions";
+import { findPlayerByName } from "./players";
 import { EVENTS } from "./pusherClient";
 import { send, getChannel } from "./realtime";
+
+// ── Shared used-player tracking ────────────────────────────────────────────────
+// Once a player has been named (right or wrong, on any device) their id is added
+// here so autocomplete can't offer them again. Host owns this; it rides along in
+// QUESTION_START / EIGHT_BALL_UPDATE so every client filters identically.
+function consumePlayer(name: string) {
+  const p = findPlayerByName(name);
+  if (!p) return;
+  const { usedPlayerIds } = useKillerStore.getState();
+  if (!usedPlayerIds.includes(p.id)) {
+    useKillerStore.setState({ usedPlayerIds: [...usedPlayerIds, p.id] });
+  }
+}
 
 // ── Result detail emitter (drives the ResultOverlay UI in GameScreen) ─────────
 export interface ResultDetail {
@@ -25,6 +39,23 @@ export function onResult(cb: (r: ResultDetail) => void): () => void {
 }
 function emitResult(r: ResultDetail) {
   resultListener?.(r);
+}
+
+// ── 8-ball broadcast (host → all): strips answers, rides usedPlayerIds along ───
+type EightBallResult = { playerId: string; playerName: string; correct: boolean } | null;
+function broadcastEightBall(
+  q: KillerQuestion | null,
+  available: boolean,
+  players: KillerPlayer[] | undefined,
+  result: EightBallResult,
+) {
+  send(EVENTS.EIGHT_BALL_UPDATE, {
+    question: q ? { description: q.description, answerCount: q.answerCount, difficulty: q.difficulty } : null,
+    available,
+    players,
+    result,
+    usedPlayerIds: useKillerStore.getState().usedPlayerIds,
+  });
 }
 
 // ── Vote tracking ──────────────────────────────────────────────────────────────
@@ -62,6 +93,7 @@ export function doBeginTurn(turnIndex: number, round: number) {
     turnActive: true,
     timerStartedAt,
     myAnswer: "",
+    eightBallResult: null,
   });
 
   send(EVENTS.QUESTION_START, {
@@ -71,6 +103,7 @@ export function doBeginTurn(turnIndex: number, round: number) {
     round,
     timerStartedAt,
     timerDuration: 30000,
+    usedPlayerIds: useKillerStore.getState().usedPlayerIds,
   });
 
   if (timerHandle) clearTimeout(timerHandle);
@@ -91,6 +124,9 @@ export function doHandleResult(
 
   const question = qOverride ?? s.currentQuestion!;
   const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
+
+  // Mark the named player as used so nobody (on any device) can reuse them.
+  if (answer) consumePlayer(answer);
 
   const updPlayers = s.players.map((p) => {
     if (p.id !== playerId) return p;
@@ -156,7 +192,10 @@ export function doStartGame() {
   const s = useKillerStore.getState();
   const active = s.players.filter((p) => !p.isEliminated);
   const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
-  useKillerStore.setState({ turnOrder: order, round: 1, currentTurnIndex: 0, phase: "order_reveal" });
+  useKillerStore.setState({
+    turnOrder: order, round: 1, currentTurnIndex: 0, phase: "order_reveal",
+    usedPlayerIds: [], eightBallAvailable: true, eightBallQuestion: null, eightBallResult: null,
+  });
   send(EVENTS.ORDER_REVEAL, { order, players: s.players });
 }
 
@@ -180,6 +219,13 @@ export function sendAnswer(name: string) {
   } else {
     send(EVENTS.SUBMIT_ANSWER, { playerId: me.id, answer: name });
   }
+}
+
+// ── 8-ball: request a question (no answer) or attempt one (with answer) ───────
+export function requestEightBall(answer?: string) {
+  const { myPlayerId } = useKillerStore.getState();
+  if (!myPlayerId) return;
+  send(EVENTS.REQUEST_EIGHT_BALL, { playerId: myPlayerId, answer });
 }
 
 // ── Typing signals ─────────────────────────────────────────────────────────────
@@ -233,6 +279,10 @@ export function doPlayAgain() {
     votes: {},
     votePlayerName: "",
     phase: "lobby",
+    usedPlayerIds: [],
+    eightBallAvailable: true,
+    eightBallQuestion: null,
+    eightBallResult: null,
   }));
 }
 
@@ -279,7 +329,7 @@ export function initBindings() {
   // ── QUESTION_START — clients render the new question + timer ──────────────
   ch.bind(EVENTS.QUESTION_START, (data: {
     question: { description: string; answerCount: number; difficulty: number };
-    turnIndex: number; round: number; timerStartedAt: number;
+    turnIndex: number; round: number; timerStartedAt: number; usedPlayerIds?: string[];
   }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host already set its own state
@@ -295,6 +345,8 @@ export function initBindings() {
       turnActive: true,
       timerStartedAt: data.timerStartedAt,
       myAnswer: "",
+      eightBallResult: null,
+      ...(data.usedPlayerIds ? { usedPlayerIds: data.usedPlayerIds } : {}),
     });
   });
 
@@ -333,6 +385,65 @@ export function initBindings() {
     const s = useKillerStore.getState();
     if (s.isHost) return;
     useKillerStore.setState({ winner: data.winner, phase: "game_over" });
+  });
+
+  // ── REQUEST_EIGHT_BALL — host generates / validates the 8-ball ─────────────
+  ch.bind(EVENTS.REQUEST_EIGHT_BALL, (data: { playerId: string; answer?: string }) => {
+    const s = useKillerStore.getState();
+    if (!s.isHost || !s.turnActive || !s.eightBallAvailable) return;
+    // Only the player whose turn it is may touch the 8-ball.
+    if (s.turnOrder[s.currentTurnIndex] !== data.playerId) return;
+
+    // No answer → serve a question (generate one the first time).
+    if (!data.answer) {
+      const q = s.eightBallQuestion ?? generateEightBall(false);
+      if (!s.eightBallQuestion) useKillerStore.setState({ eightBallQuestion: q, eightBallResult: null });
+      broadcastEightBall(q, true, undefined, null);
+      return;
+    }
+
+    // Answer present → validate against the live question.
+    const q = s.eightBallQuestion;
+    if (!q) return;
+    const correct = validateAnswer(q, data.answer);
+    consumePlayer(data.answer);
+    const playerName = s.players.find((p) => p.id === data.playerId)?.name ?? "";
+
+    if (correct) {
+      // +1 life (capped at 5), 8-ball consumed for the rest of the game.
+      const updPlayers = s.players.map((p) =>
+        p.id === data.playerId ? { ...p, lives: Math.min(p.lives + 1, 5) } : p
+      );
+      const result: EightBallResult = { playerId: data.playerId, playerName, correct: true };
+      useKillerStore.setState({
+        players: updPlayers, eightBallAvailable: false, eightBallQuestion: null, eightBallResult: result,
+      });
+      broadcastEightBall(null, false, updPlayers, result);
+    } else {
+      // Wrong → a harder question replaces it; no life lost (it's a bonus).
+      const harder = generateEightBall(true);
+      const result: EightBallResult = { playerId: data.playerId, playerName, correct: false };
+      useKillerStore.setState({ eightBallQuestion: harder, eightBallResult: result });
+      broadcastEightBall(harder, true, undefined, result);
+    }
+  });
+
+  // ── EIGHT_BALL_UPDATE — clients mirror the host's 8-ball state ─────────────
+  ch.bind(EVENTS.EIGHT_BALL_UPDATE, (data: {
+    question: { description: string; answerCount: number; difficulty: number } | null;
+    available: boolean; players?: KillerPlayer[]; result: EightBallResult; usedPlayerIds?: string[];
+  }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return; // host already set its own state
+    useKillerStore.setState({
+      eightBallAvailable: data.available,
+      eightBallQuestion: data.question
+        ? { description: data.question.description, answers: [], difficulty: data.question.difficulty, answerCount: data.question.answerCount }
+        : null,
+      eightBallResult: data.result ?? null,
+      ...(data.players ? { players: data.players } : {}),
+      ...(data.usedPlayerIds ? { usedPlayerIds: data.usedPlayerIds } : {}),
+    });
   });
 
   // ── Typing indicators (everyone shows them; ignore your own) ───────────────

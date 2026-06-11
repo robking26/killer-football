@@ -17,11 +17,22 @@ export interface Player {
 
 let _db: Player[] | null = null;
 
+// The real players.json is a wrapper object: { generated, seasons_covered,
+// total_players, players: [...] }. Older synthetic test data was a bare array.
+// Accept either shape so the engine always gets the player array.
+function extractPlayers(raw: unknown): Player[] {
+  if (Array.isArray(raw)) return raw as Player[];
+  if (raw && typeof raw === "object" && Array.isArray((raw as { players?: unknown }).players)) {
+    return (raw as { players: Player[] }).players;
+  }
+  throw new Error("players.json has an unexpected shape (no players array)");
+}
+
 export async function loadPlayers(): Promise<Player[]> {
   if (_db) return _db;
   const res = await fetch("/data/players.json");
   if (!res.ok) throw new Error("Failed to load player database");
-  _db = await res.json();
+  _db = extractPlayers(await res.json());
   return _db!;
 }
 

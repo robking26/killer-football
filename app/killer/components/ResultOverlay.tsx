@@ -115,7 +115,7 @@ export default function ResultOverlay({
             {/* Lives remaining visual */}
             {!isEliminated && (
               <div className="px-6 pb-5 flex justify-center gap-2">
-                {Array.from({ length: 3 }).map((_, i) => (
+                {Array.from({ length: Math.min(Math.max(3, remainingLives), 5) }).map((_, i) => (
                   <span
                     key={i}
                     style={{

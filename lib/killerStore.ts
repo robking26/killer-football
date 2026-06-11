@@ -52,6 +52,11 @@ export interface GameState {
   eightBallAvailable: boolean;
   eightBallQuestion: KillerQuestion | null;
   eightBallAttempted: boolean; // current question attempt in progress
+  eightBallResult: { playerId: string; playerName: string; correct: boolean } | null;
+
+  // Player ids already named this game (shared across devices so no answer
+  // is reused). Stored as an array for Pusher serialization.
+  usedPlayerIds: string[];
 
   // Results
   lastResult: TurnResult | null;
@@ -86,6 +91,8 @@ export interface GameState {
   setEightBallAvailable: (v: boolean) => void;
   setEightBallQuestion: (q: KillerQuestion | null) => void;
   setEightBallAttempted: (v: boolean) => void;
+  setEightBallResult: (r: GameState["eightBallResult"]) => void;
+  setUsedPlayerIds: (ids: string[]) => void;
 
   setLastResult: (r: TurnResult | null) => void;
   setWinner: (p: KillerPlayer | null) => void;
@@ -124,6 +131,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   eightBallAvailable: true,
   eightBallQuestion: null,
   eightBallAttempted: false,
+  eightBallResult: null,
+  usedPlayerIds: [],
 
   lastResult: null,
   winner: null,
@@ -152,6 +161,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   setEightBallAvailable: (eightBallAvailable) => set({ eightBallAvailable }),
   setEightBallQuestion: (eightBallQuestion) => set({ eightBallQuestion }),
   setEightBallAttempted: (eightBallAttempted) => set({ eightBallAttempted }),
+  setEightBallResult: (eightBallResult) => set({ eightBallResult }),
+  setUsedPlayerIds: (usedPlayerIds) => set({ usedPlayerIds }),
 
   setLastResult: (lastResult) => set({ lastResult }),
   setWinner: (winner) => set({ winner }),
