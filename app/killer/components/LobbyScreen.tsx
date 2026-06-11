@@ -1,5 +1,5 @@
 "use client";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore, KillerPlayer } from "@/lib/killerStore";
 import { connectRoom, send, isConfigured } from "@/lib/realtime";
@@ -31,6 +31,17 @@ export default function LobbyScreen({ onGameStart }: Props) {
   const [joinError, setJoinError] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // Deep link: /killer?room=CODE opens straight into join with the code filled.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const room = new URLSearchParams(window.location.search).get("room");
+    if (room && store.phase !== "lobby") {
+      setMode("join");
+      setCodeInput(room.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Create room (host) ──────────────────────────────────────────────────────
   const createRoom = useCallback(async () => {
@@ -145,6 +156,20 @@ export default function LobbyScreen({ onGameStart }: Props) {
           >
             Join Room
           </button>
+
+          <a href="/killer/how-to-play"
+            className="btn-press block text-center py-3.5 mt-4 rounded-2xl font-body font-semibold text-sm"
+            style={{ background: "transparent", color: "#9BA3B8", border: "1px solid #1E2530" }}>
+            How to play
+          </a>
+
+          <div className="flex justify-center mt-6">
+            <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-1.5 rounded-full font-body"
+              style={{ height: 34, padding: "0 16px", background: "#0F1318", border: "1px solid #1E2530", color: "#4A5568", fontSize: 12, fontWeight: 600 }}>
+              ☕ Support Borky Labs
+            </a>
+          </div>
         </motion.div>
       </div>
     );
@@ -307,8 +332,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
             className="btn-press flex items-center justify-center w-12 h-12 rounded-2xl flex-shrink-0"
             style={{ background: "#25D366" }}
             onClick={() => {
-              const url = typeof window !== "undefined" ? window.location.origin + "/killer" : "";
-              const msg = `Join my Prem Killer room! 🏆⚽\n\nGo to: ${url}\nRoom code: *${store.roomCode}*`;
+              const origin = typeof window !== "undefined" ? window.location.origin : "";
+              const url = `${origin}/killer?room=${store.roomCode}`;
+              const msg = `⚽🏆 Join my *Prem Killer* room!\n\nTap to join: ${url}\n\n(or enter room code *${store.roomCode}* at ${origin}/killer)`;
               window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
             }}
           >
