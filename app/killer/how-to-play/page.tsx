@@ -35,12 +35,12 @@ const SECTIONS = [
 
 export default function HowToPlay() {
   return (
-    <div style={{ minHeight: "100dvh", overflowY: "auto", overflowX: "hidden", background: "var(--bg)", color: "var(--text)" }}>
+    <div style={{ height: "100dvh", overflowY: "auto", overflowX: "hidden", background: "var(--bg)", color: "var(--text)", WebkitOverflowScrolling: "touch" }}>
       {/* glow */}
       <div style={{ position: "fixed", top: -90, right: -70, width: 420, height: 420, borderRadius: "50%",
         background: "radial-gradient(circle, rgba(0,212,255,0.14), transparent 65%)", pointerEvents: "none", zIndex: 0 }} />
 
-      <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 20px 64px", position: "relative", zIndex: 1 }}>
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 20px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 96px)", position: "relative", zIndex: 1 }}>
         {/* header */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 26 }}>
           <Link href="/killer" style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0,
