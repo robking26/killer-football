@@ -6,10 +6,10 @@
 
 /* Palette tokens used by the ported keyboard + example-question card */
 :root {
-  --brand:     #00E876;
-  --brand-2:   #00D1C1;
-  --brand-dim: #00A855;
-  --brand-ink: #031109;
+  --brand:     #00D4FF;
+  --brand-2:   #0090CC;
+  --brand-dim: #0077AA;
+  --brand-ink: #04141C;
   --bg:        #080A0F;
   --bg2:       #111318;
   --surface:   #16181F;
