@@ -63,8 +63,8 @@ export default function OrderReveal({ onDone }: Props) {
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
               className="flex items-center gap-4 rounded-2xl px-5 py-4 scan-reveal"
               style={{
-                background: "#161B23",
-                border: idx === 0 ? "1px solid rgba(0,212,255,0.4)" : "1px solid #1E2530",
+                background: "var(--card)",
+                border: idx === 0 ? "1px solid rgba(var(--accent-rgb),0.4)" : "1px solid var(--line)",
               }}
             >
               <PlayerAvatar index={idx} size={40} label={String(idx + 1)} glow={idx === 0} />
@@ -73,7 +73,7 @@ export default function OrderReveal({ onDone }: Props) {
                   {player!.name}
                 </p>
                 {idx === 0 && (
-                  <p className="font-body text-xs" style={{ color: "#00D4FF" }}>
+                  <p className="font-body text-xs" style={{ color: "var(--accent)" }}>
                     Goes first
                   </p>
                 )}
@@ -99,7 +99,7 @@ export default function OrderReveal({ onDone }: Props) {
                 <button
                   onClick={onDone}
                   className="btn-press w-full py-5 rounded-2xl font-display font-black uppercase text-2xl tracking-wide"
-                  style={{ background: "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)", color: "#080A0F", boxShadow: "0 0 40px rgba(0,212,255,0.25)" }}
+                  style={{ background: "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)", color: "#080A0F", boxShadow: "0 0 40px rgba(var(--accent-rgb),0.25)" }}
                 >
                   Start Game ⚽
                 </button>

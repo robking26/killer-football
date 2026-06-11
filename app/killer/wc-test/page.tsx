@@ -67,7 +67,7 @@ export default function WorldCupTestPage() {
     const bots = Math.min(Math.max(botCount, minBots), maxBots);
 
     return (
-      <div className="theme-wc" style={{ height: "100dvh", overflowY: "auto", background: "#080A0F", position: "relative" }}>
+      <div className="theme-wc" style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
         <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
           background: "radial-gradient(700px circle at 88% 6%, rgba(45,108,255,0.18), transparent 60%), radial-gradient(600px circle at 4% 96%, rgba(0,193,118,0.16), transparent 60%)" }} />
         <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-6 relative">
@@ -150,7 +150,7 @@ export default function WorldCupTestPage() {
 
   // ── Live game ─────────────────────────────────────────────────────────────────
   return (
-    <div className="theme-wc" style={{ height: "100dvh", display: "flex", flexDirection: "column", position: "relative" }}>
+    <div className="theme-wc" style={{ height: "100dvh", display: "flex", flexDirection: "column", position: "relative", background: "var(--app-bg)" }}>
       <BotDriver skill={skill} />
       {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
       {phase === "playing" && <GameScreen />}

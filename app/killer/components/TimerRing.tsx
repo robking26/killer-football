@@ -36,7 +36,7 @@ export default function TimerRing({ startedAt, duration, onExpire, onUrgentChang
   const circumference = 2 * Math.PI * r;
   const offset = circumference * (1 - fraction);
 
-  const ringColor = urgent ? "#FF3B3B" : seconds <= 20 ? "#FFB800" : "#00D4FF";
+  const ringColor = urgent ? "#FF3B3B" : seconds <= 20 ? "#FFB800" : "var(--accent)";
 
   return (
     <div
@@ -54,7 +54,7 @@ export default function TimerRing({ startedAt, duration, onExpire, onUrgentChang
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="#1E2530"
+          stroke="var(--line)"
           strokeWidth={3}
         />
         {/* Progress */}

@@ -119,7 +119,7 @@ export default function GameScreen() {
 
       {/* ── Sticky header — focus on the player answering + who's next ───────── */}
       <div className="flex-shrink-0 px-5"
-        style={{ background: "#080A0F", borderBottom: "1px solid #1E2530", paddingTop: "env(safe-area-inset-top, 16px)" }}>
+        style={{ background: "var(--app-bg)", borderBottom: "1px solid var(--line)", paddingTop: "env(safe-area-inset-top, 16px)" }}>
         <div className="flex items-center justify-between py-3 gap-3">
           <div className="min-w-0">
             <p className="font-body text-xs uppercase tracking-widest" style={{ color: "#4A5568" }}>Round {store.round}</p>
@@ -143,8 +143,8 @@ export default function GameScreen() {
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-1 rounded-full" style={{ width: 18,
                 background: i < Math.min(Math.ceil(store.round / 2), 8)
-                  ? store.round <= 4 ? "#00D4FF" : store.round <= 6 ? "#FFB800" : "#FF3B3B"
-                  : "#1E2530" }} />
+                  ? store.round <= 4 ? "var(--accent)" : store.round <= 6 ? "#FFB800" : "#FF3B3B"
+                  : "var(--line)" }} />
             ))}
           </div>
           <span className="font-body text-xs" style={{ color: "#4A5568" }}>
@@ -162,12 +162,12 @@ export default function GameScreen() {
             <motion.div key={`${store.round}-${store.currentTurnIndex}`}
               initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}
               className="rounded-2xl overflow-hidden"
-              style={{ background: "#161B23", border: "1px solid #1E2530" }}>
+              style={{ background: "var(--card)", border: "1px solid var(--line)" }}>
 
-              <div className="px-5 pt-5 pb-4" style={{ borderBottom: "1px solid #1E2530" }}>
+              <div className="px-5 pt-5 pb-4" style={{ borderBottom: "1px solid var(--line)" }}>
                 <div className="flex items-center gap-2 mb-3">
                   <span className="font-body text-xs uppercase tracking-widest px-2 py-1 rounded-lg"
-                    style={{ background: "rgba(0,212,255,0.1)", color: "#00D4FF" }}>
+                    style={{ background: "rgba(var(--accent-rgb),0.1)", color: "var(--accent)" }}>
                     Round {store.round}
                   </span>
                   <span className="font-body text-xs" style={{ color: "#4A5568" }}>
@@ -182,14 +182,14 @@ export default function GameScreen() {
               {/* My turn — display field (the custom keyboard at the bottom drives it) */}
               {myTurnActive && (
                 <div className="px-5 pb-5 pt-4">
-                  <p className="font-body text-xs mb-2" style={{ color: urgent ? "#FF3B3B" : "#00D4FF" }}>
+                  <p className="font-body text-xs mb-2" style={{ color: urgent ? "#FF3B3B" : "var(--accent)" }}>
                     {urgent ? "⏳ Hurry — type a player name" : "⚽ Your turn — type a player name"}
                   </p>
                   <div className="w-full rounded-xl px-4 py-3.5 flex items-center"
                     onClick={() => setKbOpen(true)}
                     style={{
-                      background: "#0F1318", minHeight: 50, cursor: "pointer",
-                      border: `1px solid ${urgent ? "rgba(255,59,59,0.6)" : "rgba(0,212,255,0.3)"}`,
+                      background: "var(--card-2)", minHeight: 50, cursor: "pointer",
+                      border: `1px solid ${urgent ? "rgba(255,59,59,0.6)" : "rgba(var(--accent-rgb),0.3)"}`,
                       transition: "border-color 0.3s ease",
                     }}>
                     {store.inputValue

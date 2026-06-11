@@ -29,7 +29,7 @@ export default function ResultOverlay({
   nextName,
 }: Props) {
   // Accent + headline per outcome
-  const accent = correct ? "#00D4FF" : "#FF3B3B";
+  const accent = correct ? "var(--accent)" : "#FF3B3B";
   const headline = isEliminated ? "Eliminated" : correct ? "Correct!" : timedOut ? "Time's Up" : "Wrong!";
   const bigEmoji = isEliminated ? "💀" : correct ? "🎯" : "💔";
   const subline = isEliminated
@@ -109,7 +109,7 @@ export default function ResultOverlay({
 
                 {/* Question + answer recap — the focal point of the slate */}
                 <div className="mt-5 w-full rounded-2xl px-5 py-5 text-left"
-                  style={{ background: "#0F1318", border: "1px solid #1E2530" }}>
+                  style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}>
                   {question && (
                     <>
                       <p className="font-body text-[10px] uppercase tracking-[0.2em] mb-1.5" style={{ color: "#4A5568" }}>Question</p>
@@ -122,7 +122,7 @@ export default function ResultOverlay({
                         {correct ? "Answered" : "They said"}
                       </p>
                       <p className="font-display font-black uppercase leading-none"
-                        style={{ fontSize: 26, color: correct ? "#00D4FF" : "#FF3B3B" }}>
+                        style={{ fontSize: 26, color: correct ? "var(--accent)" : "#FF3B3B" }}>
                         {answer}
                       </p>
                     </div>

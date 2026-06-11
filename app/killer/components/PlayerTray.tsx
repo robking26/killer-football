@@ -57,8 +57,8 @@ export default function PlayerTray({ players, turnOrder, activePlayerId, nextPla
     <div
       className="flex-shrink-0"
       style={{
-        background: "#080A0F",
-        borderTop: "1px solid #1E2530",
+        background: "var(--app-bg)",
+        borderTop: "1px solid var(--line)",
         maxHeight: "38vh",
         overflowY: "auto",
         paddingBottom: "calc(env(safe-area-inset-bottom, 8px) + 8px)",
@@ -83,23 +83,23 @@ export default function PlayerTray({ players, turnOrder, activePlayerId, nextPla
               transition={{ duration: 0.3 }}
               className="relative flex items-center gap-2.5 rounded-xl px-2.5 py-2"
               style={{
-                background: isActive ? "#161B23" : "#0F1318",
-                border: isActive ? "1px solid rgba(0,212,255,0.45)" : "1px solid #1E2530",
+                background: isActive ? "var(--card)" : "var(--card-2)",
+                border: isActive ? "1px solid rgba(var(--accent-rgb),0.45)" : "1px solid var(--line)",
               }}
             >
               <PlayerAvatar index={avatarIndex >= 0 ? avatarIndex : turnPos} size={26} label={String(turnPos)} glow={isActive} />
               <div className="flex-1 min-w-0 flex items-center gap-1.5">
                 <span className="font-body font-semibold text-[13px] truncate text-white">{player.name}</span>
                 {isMe && (
-                  <span className="font-body rounded px-1 py-0.5 flex-shrink-0" style={{ background: "rgba(0,212,255,0.12)", color: "#00D4FF", fontSize: "9px" }}>YOU</span>
+                  <span className="font-body rounded px-1 py-0.5 flex-shrink-0" style={{ background: "rgba(var(--accent-rgb),0.12)", color: "var(--accent)", fontSize: "9px" }}>YOU</span>
                 )}
                 {player.isHost && (
-                  <span className="font-body rounded px-1 py-0.5 flex-shrink-0" style={{ background: "#1E2530", color: "#4A5568", fontSize: "9px" }}>HOST</span>
+                  <span className="font-body rounded px-1 py-0.5 flex-shrink-0" style={{ background: "var(--line)", color: "#4A5568", fontSize: "9px" }}>HOST</span>
                 )}
               </div>
 
               {isActive ? (
-                <span className="font-body text-[10px] uppercase tracking-wide flex-shrink-0 flex items-center gap-1" style={{ color: "#00D4FF" }}>
+                <span className="font-body text-[10px] uppercase tracking-wide flex-shrink-0 flex items-center gap-1" style={{ color: "var(--accent)" }}>
                   <span className="answering-dot" /> Answering
                 </span>
               ) : isNext ? (
@@ -122,7 +122,7 @@ export default function PlayerTray({ players, turnOrder, activePlayerId, nextPla
               <div
                 key={player.id}
                 className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5"
-                style={{ background: "#0B0E13", border: "1px solid #161B23", opacity: 0.6 }}
+                style={{ background: "#0B0E13", border: "1px solid var(--card)", opacity: 0.6 }}
               >
                 <span className="flex-shrink-0 text-center" style={{ width: 26, fontSize: "14px" }}>💀</span>
                 <span className="flex-1 min-w-0 font-body text-[13px] truncate" style={{ color: "#4A5568" }}>
