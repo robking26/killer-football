@@ -11,10 +11,12 @@ import { KillerQuestion } from "./killerQuestions";
 // Validated 100% in-window across rounds 1–8 vs the real 8,482-player data.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Recent tournaments repeated → random picks land on 2002+ far more often.
-const Y_EASY = [2022,2022,2018,2018,2018,2014,2014,2014,2010,2010,2006,2006,2002,2002,1998,1994];
-const Y_HARD = [1998,1994,1990,1990,1986,1986];
-const Y_EXTREME = [1930,1934,1938,1950,1954,1958,1962,1966,1970,1974,1978,1982];
+// Year pools by difficulty tier. The bulk of the game (rounds 1–5) stays 2002+;
+// only the deep, brutal rounds reach back to 1986–98 and pre-1986.
+const Y_VRECENT = [2022,2022,2022,2018,2018,2018,2014,2014,2010,2006];
+const Y_RECENT  = [2010,2006,2006,2002,2002,2002,1998];
+const Y_OLD     = [1998,1994,1994,1990,1990,1986,1986];
+const Y_ANCIENT = [1930,1934,1938,1950,1954,1958,1962,1966,1970,1974,1978,1982];
 
 const CONTINENTS = ["Europe", "South America", "Africa", "North & Central America", "Asia"];
 const GOAL_T = [1,2,3,4,5,6,8,10];
@@ -46,8 +48,9 @@ const cYearScored = (y: number): Pred => (p) => p.scoredAt.includes(y);
 const cChamp: Pred = (p) => p.isChampion;
 
 // Era restriction applied to aggregate (non-year) templates per band.
-const ERA_RECENT: Pred = (p) => p.tournaments.some((y) => y >= 1994);
-const ERA_MID: Pred = (p) => p.tournaments.some((y) => y >= 1986);
+const ERA_2006: Pred = (p) => p.tournaments.some((y) => y >= 2006);
+const ERA_2002: Pred = (p) => p.tournaments.some((y) => y >= 2002);
+const ERA_1986: Pred = (p) => p.tournaments.some((y) => y >= 1986);
 const ERA_OLD: Pred = (p) => p.tournaments.some((y) => y < 1986);
 
 interface Ctx { years: number[]; era: Pred }
@@ -121,10 +124,14 @@ const BAND1: Tmpl[] = [t_nat_goals, t_global_goals, t_cont_tournament, t_app_cou
 const BAND2: Tmpl[] = [t_country_tournament, t_scored_tournament, t_country_champion, t_country_goals, t_nat_goals];
 const BAND3: Tmpl[] = [t_country_scored_year, t_count_country, t_champion_goals, t_scored_two_years, t_country_champion];
 
+const WINDOWS: Record<number, [number, number]> = { 1: [30, 55], 2: [22, 38], 3: [14, 26], 4: [18, 30], 5: [8, 15], 6: [10, 18], 7: [7, 13], 8: [5, 10] };
 function bandFor(round: number): { window: [number, number]; templates: Tmpl[]; ctx: Ctx } {
-  if (round <= 3) return { window: ({ 1: [30, 55], 2: [22, 38], 3: [14, 26] } as Record<number, [number, number]>)[round] ?? [14, 26], templates: BAND1, ctx: { years: Y_EASY, era: ERA_RECENT } };
-  if (round <= 5) return { window: ({ 4: [18, 30], 5: [8, 15] } as Record<number, [number, number]>)[round] ?? [8, 15], templates: BAND2, ctx: { years: Y_HARD, era: ERA_MID } };
-  return { window: ({ 6: [10, 18], 7: [7, 13], 8: [5, 10] } as Record<number, [number, number]>)[round] ?? [4, 8], templates: BAND3, ctx: { years: Y_EXTREME, era: ERA_OLD } };
+  const window = WINDOWS[round] ?? [4, 8];
+  // Rounds 1–5 stay 2002+; rounds 6–7 use 1986–98; rounds 8+ go pre-1986.
+  if (round <= 3) return { window, templates: BAND1, ctx: { years: Y_VRECENT, era: ERA_2006 } };
+  if (round <= 5) return { window, templates: BAND2, ctx: { years: Y_RECENT, era: ERA_2002 } };
+  if (round <= 7) return { window, templates: BAND3, ctx: { years: Y_OLD, era: ERA_1986 } };
+  return { window, templates: BAND3, ctx: { years: Y_ANCIENT, era: ERA_OLD } };
 }
 
 const used = new Set<string>();
