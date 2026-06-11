@@ -42,7 +42,8 @@ export interface GameState {
 
   // Round
   round: number;
-  currentTurnIndex: number; // index into turnOrder (skipping eliminated)
+  currentTurnIndex: number; // index into turnOrder of the active player
+  activePlayerId: string;   // authoritative — set by the host, mirrored by clients
   currentQuestion: KillerQuestion | null;
   timerStartedAt: number | null; // ms timestamp
   timerDuration: number; // ms, always 30000
@@ -123,6 +124,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
 
   round: 1,
   currentTurnIndex: 0,
+  activePlayerId: "",
   currentQuestion: null,
   timerStartedAt: null,
   timerDuration: 30000,
@@ -173,9 +175,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   setVoteNeeded: (voteNeeded) => set({ voteNeeded }),
 
   getActivePlayer: () => {
-    const { turnOrder, currentTurnIndex, players } = get();
-    const id = turnOrder[currentTurnIndex];
-    return players.find((p) => p.id === id) ?? null;
+    const { activePlayerId, players } = get();
+    return players.find((p) => p.id === activePlayerId) ?? null;
   },
 
   getMyPlayer: () => {
@@ -184,8 +185,8 @@ export const useKillerStore = create<GameState>((set, get) => ({
   },
 
   isMyTurn: () => {
-    const { myPlayerId, turnOrder, currentTurnIndex } = get();
-    return turnOrder[currentTurnIndex] === myPlayerId;
+    const { myPlayerId, activePlayerId } = get();
+    return !!activePlayerId && activePlayerId === myPlayerId;
   },
 
   getActivePlayers: () => {

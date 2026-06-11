@@ -64,14 +64,30 @@ let myVoted = false;
 // ── Turn timer ─────────────────────────────────────────────────────────────────
 let timerHandle: ReturnType<typeof setTimeout> | null = null;
 
+// Walk `turnOrder` (the revealed play order) forward from `from`, skipping
+// eliminated players, and return the index of the next one still in the game.
+// This is the single source of truth for whose turn it is — host and clients
+// both key off the resulting activePlayerId, so no index can drift.
+function nextActiveIndex(turnOrder: string[], players: KillerPlayer[], from: number): number {
+  const n = turnOrder.length;
+  if (n === 0) return 0;
+  const eliminated = new Set(players.filter((p) => p.isEliminated).map((p) => p.id));
+  const start = ((from % n) + n) % n;
+  for (let k = 0; k < n; k++) {
+    const i = (start + k) % n;
+    if (!eliminated.has(turnOrder[i])) return i;
+  }
+  return start;
+}
+
 // ── HOST: begin a turn ─────────────────────────────────────────────────────────
 export function doBeginTurn(turnIndex: number, round: number) {
-  const { players } = useKillerStore.getState();
+  const { players, turnOrder } = useKillerStore.getState();
   const active = players.filter((p) => !p.isEliminated);
   if (active.length < 2) { console.warn("[beginTurn] need 2+ active"); return; }
 
-  const idx = turnIndex % active.length;
-  const activeId = active[idx].id;
+  const idx = nextActiveIndex(turnOrder, players, turnIndex);
+  const activeId = turnOrder[idx];
   const difficulty = Math.min(Math.ceil(round / 2), 8);
 
   let question: ReturnType<typeof generateQuestion>;
@@ -89,6 +105,7 @@ export function doBeginTurn(turnIndex: number, round: number) {
   useKillerStore.setState({
     currentQuestion: question,
     currentTurnIndex: idx,
+    activePlayerId: activeId,
     round,
     turnActive: true,
     timerStartedAt,
@@ -167,22 +184,12 @@ export function doHandleResult(
   setTimeout(() => {
     const fresh = useKillerStore.getState();
     if (fresh.voteActive) return; // paused for a vote — resumes after vote
-    const stillActive = updPlayers.filter((p) => !p.isEliminated);
-    const curIdx = stillActive.findIndex((p) => p.id === playerId);
-    // If the answering player was eliminated, curIdx is -1; find next from the
-    // original active list position instead.
-    let nextIdx: number;
-    if (curIdx >= 0) {
-      nextIdx = (curIdx + 1) % stillActive.length;
-    } else {
-      const wasActive = s.players.filter((p) => !p.isEliminated);
-      const oldIdx = wasActive.findIndex((p) => p.id === playerId);
-      nextIdx = oldIdx % stillActive.length;
-    }
-    const totalTurns = fresh.currentTurnIndex + 1;
-    const newRound = totalTurns > 0 && totalTurns % Math.max(stillActive.length, 1) === 0
-      ? fresh.round + 1
-      : fresh.round;
+    // Advance through turnOrder from the slot after the current one, skipping
+    // anyone eliminated (including the player who just went out). A round ticks
+    // over whenever we wrap back to or before the current position.
+    const nextIdx = nextActiveIndex(fresh.turnOrder, fresh.players, fresh.currentTurnIndex + 1);
+    const wrapped = nextIdx <= fresh.currentTurnIndex;
+    const newRound = wrapped ? fresh.round + 1 : fresh.round;
     doBeginTurn(nextIdx, newRound);
   }, 3500);
 }
@@ -193,7 +200,7 @@ export function doStartGame() {
   const active = s.players.filter((p) => !p.isEliminated);
   const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
   useKillerStore.setState({
-    turnOrder: order, round: 1, currentTurnIndex: 0, phase: "order_reveal",
+    turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", phase: "order_reveal",
     usedPlayerIds: [], eightBallAvailable: true, eightBallQuestion: null, eightBallResult: null,
   });
   send(EVENTS.ORDER_REVEAL, { order, players: s.players });
@@ -279,6 +286,7 @@ export function doPlayAgain() {
     votes: {},
     votePlayerName: "",
     phase: "lobby",
+    activePlayerId: "",
     usedPlayerIds: [],
     eightBallAvailable: true,
     eightBallQuestion: null,
@@ -328,12 +336,14 @@ export function initBindings() {
 
   // ── QUESTION_START — clients render the new question + timer ──────────────
   ch.bind(EVENTS.QUESTION_START, (data: {
+    activePlayerId: string;
     question: { description: string; answerCount: number; difficulty: number };
     turnIndex: number; round: number; timerStartedAt: number; usedPlayerIds?: string[];
   }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host already set its own state
     useKillerStore.setState({
+      activePlayerId: data.activePlayerId,
       currentQuestion: {
         description: data.question.description,
         answers: [],
@@ -392,7 +402,7 @@ export function initBindings() {
     const s = useKillerStore.getState();
     if (!s.isHost || !s.turnActive || !s.eightBallAvailable) return;
     // Only the player whose turn it is may touch the 8-ball.
-    if (s.turnOrder[s.currentTurnIndex] !== data.playerId) return;
+    if (s.activePlayerId !== data.playerId) return;
 
     // No answer → serve a question (generate one the first time).
     if (!data.answer) {

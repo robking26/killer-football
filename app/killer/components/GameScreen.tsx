@@ -32,7 +32,6 @@ export default function GameScreen() {
   const activePlayer  = store.getActivePlayer();
   const myPlayer      = store.getMyPlayer();
   const isMyTurn      = store.isMyTurn();
-  const activePlayers = store.getActivePlayers();
 
   // Vote state
   const voteActive     = useKillerStore((s) => s.voteActive);
@@ -79,7 +78,6 @@ export default function GameScreen() {
   }, [isMyTurn, store.turnActive, store.eightBallAvailable, store.eightBallQuestion]);
 
   const turnOrderDisplay = store.turnOrder.map((id) => store.players.find((p) => p.id === id)).filter(Boolean);
-  const activeIdx = store.currentTurnIndex % Math.max(activePlayers.length, 1);
 
   return (
     <div className="flex flex-col" style={{ height: "100dvh" }}>
@@ -211,7 +209,7 @@ export default function GameScreen() {
           <div className="flex flex-col gap-2">
             {turnOrderDisplay.map((player, i) => {
               if (!player) return null;
-              const isActive = (i % Math.max(activePlayers.length, 1)) === activeIdx && !player.isEliminated;
+              const isActive = player.id === store.activePlayerId && !player.isEliminated;
               const globalIdx = store.players.findIndex((p) => p.id === player.id);
               return (
                 <PlayerCard key={player.id} player={player} isActive={isActive}

@@ -98,10 +98,15 @@ Rob deploys by dragging files into the GitHub web UI (github.dev) — he cannot 
   copies (`players.json` is large and uploaded separately to `public/data/`).
 - `public/data/players.json` is uploaded separately into github.dev.
 
+## Turns
+- Play follows `turnOrder` (the shuffled order shown in `OrderReveal`). The host walks it
+  with `nextActiveIndex()` (skips eliminated players) and sets the authoritative
+  `activePlayerId`, which it broadcasts in `QUESTION_START`. Clients mirror `activePlayerId`
+  and never re-derive whose turn it is — `getActivePlayer()` / `isMyTurn()` key off it. A
+  round increments when the pointer wraps back to or before the current slot.
+
 ## Gotchas / known issues
-- See `TASKS.md` for the live backlog, including the pre-existing turn-indexing
-  inconsistency between `doBeginTurn` (`players.filter(!eliminated)[idx]`) and the client's
-  `isMyTurn` (`turnOrder[idx]`).
+- See `TASKS.md` for the live backlog.
 - `usedPlayerIds` is host-owned and serialized as a `string[]` (Sets don't survive JSON
   over Pusher); clients build a `Set` from it for autocomplete filtering.
 </content>

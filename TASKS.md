@@ -21,32 +21,29 @@ Status as of the v12+ branch (`claude/prem-football-killer-dev-hnaz4w`).
   anyone.)
 - Added `.gitignore` (the repo previously tracked nothing-ignored; `node_modules`/`.next`
   would have been committed).
+- **Turn-indexing fixed.** Turns now follow `turnOrder` (the order shown in `OrderReveal`).
+  The host advances with `nextActiveIndex()` (skips eliminated) and broadcasts an
+  authoritative `activePlayerId` in `QUESTION_START`; clients mirror it instead of
+  re-deriving an index, so the displayed active player, the timer target, and the expected
+  submitter are always the same player. Verified by simulation (rotation order, elimination
+  skipping, round-on-wrap).
 
 ## 🔜 Next / open
 
-### 1. Pre-existing turn-indexing inconsistency (recommended next)
-`doBeginTurn` designates the answerer + timer target via
-`players.filter(p => !p.isEliminated)[idx]`, but the client computes "your turn" via
-`turnOrder[currentTurnIndex]`. These are different orderings (`turnOrder` is a shuffle;
-`players` is join order). Live submits route correctly because they carry `playerId`, but a
-**timeout** can penalize the wrong player, and "next turn" can advance oddly after an
-elimination. Fix: make the host drive turns off `turnOrder` consistently (or broadcast and
-honor `activePlayerId` everywhere instead of re-deriving an index on each side).
-
-### 2. Lives display polish
+### 1. Lives display polish
 - `PlayerCard` / `ResultOverlay` now show up to 5 pips, but there's no positive "+1 life"
   animation for an 8-ball win (only the loss shake exists). Consider a gain animation.
 
-### 3. 8-ball UX follow-ups
+### 2. 8-ball UX follow-ups
 - Decide whether the 8-ball should regenerate per turn or persist+escalate across players
   (currently it persists; wrong answers escalate difficulty for whoever attempts next).
 - Optional: a brief celebratory overlay on an 8-ball correct (card currently just unmounts
   once `eightBallAvailable` goes false).
 
-### 4. Reconnect / rejoin
+### 3. Reconnect / rejoin
 - `PLAYER_RECONNECTED` is defined in `EVENTS` but not yet wired. Decide on the rejoin UX.
 
-### 5. Tests / tooling
+### 4. Tests / tooling
 - No automated tests yet. A small Node harness that loads `public/data/players.json` and
   asserts each template hits its window ≥80% per difficulty would guard future
   `players.json` regenerations against silent calibration drift.
