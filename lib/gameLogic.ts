@@ -89,19 +89,19 @@ export function doBeginTurn(turnIndex: number, round: number) {
 
   const idx = nextActiveIndex(turnOrder, players, turnIndex);
   const activeId = turnOrder[idx];
-  // Global question counter drives the 147 difficulty curve (ramps Q1 → hard).
+  // Difficulty is banded by round (rounds 1–3 / 4–5 / 6+).
   const qNum = useKillerStore.getState().questionNumber;
 
   let question: ReturnType<typeof generateQuestion>;
   try {
-    question = generateQuestion(qNum);
+    question = generateQuestion(round);
   } catch (e) {
     console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
     question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
   }
   const timerStartedAt = Date.now();
 
-  console.log("[beginTurn]", { idx, round, qNum, q: question.description, n: question.answerCount });
+  console.log("[beginTurn]", { idx, round, q: question.description, n: question.answerCount });
 
   useKillerStore.setState({
     currentQuestion: question,

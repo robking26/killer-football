@@ -1,17 +1,18 @@
 import { Player, getDb } from "./players";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Question engine — ported from 147.football. Builds questions from constraint
-// templates with a difficulty curve that ramps from question 1 upward. In 147 a
-// "break" is 36 questions (phase 1: Q1–20 easy → phase 3: Q31–36 brutal); here
-// the game is open-ended (each turn is a question), so we map the global
-// question index onto the same curve and clamp beyond 36 so it stays brutal.
+// Question engine — round-banded difficulty (per the Killer spec).
+//   Rounds 1–3 : 50 → 20 possible answers   · simple template set
+//   Rounds 4–5 : 30 → 10 possible answers   · + multi-constraint templates
+//   Rounds 6+  : 15 → 5  possible answers    · hardest, multi-club templates
+// Answer-count windows tighten within each band; template complexity steps up
+// across bands so the tight-window questions stay obscure (not just "100 goals").
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface KillerQuestion {
   description: string;
   answers: Player[];   // materialised on the host (clients receive an empty list)
-  difficulty: number;  // 1–8, derived for the UI strip
+  difficulty: number;  // 1–8, for the UI strip
   answerCount: number;
 }
 
@@ -20,12 +21,12 @@ const num = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-// Strip diacritics for forgiving name matching: "Ødegaard" → "odegaard"
-function normalise(s: string): string {
+// Strip diacritics / special letters for forgiving matching: "Ødegaard" → "odegaard"
+export function normalise(s: string): string {
   return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/ø/g, "o").replace(/æ/g, "ae").replace(/å/g, "a")
     .replace(/ð/g, "d").replace(/þ/g, "th").replace(/ß/g, "ss")
-    .replace(/ł/g, "l").replace(/đ/g, "d").replace(/ħ/g, "h")
+    .replace(/ł/g, "l").replace(/đ/g, "d").replace(/ħ/g, "h").replace(/ı/g, "i")
     .replace(/[^a-z0-9 ]/g, "").trim();
 }
 
@@ -51,8 +52,6 @@ const CONTINENTS: { label: string; set: Set<string> }[] = [
   { label: "British or Irish", set: BRITISH },
 ];
 
-const POS_LABEL: Record<string, string> = { GK: "goalkeeper", DEF: "defender", MID: "midfielder", FWD: "forward" };
-
 // ─── Club tiers ────────────────────────────────────────────────────────────────
 const CLUBS_TIER1 = [
   "Arsenal","Chelsea","Manchester United","Manchester City","Liverpool","Tottenham Hotspur",
@@ -74,9 +73,9 @@ const CLUBS_TIER3 = [
 
 function pickClub(complexity: number): string {
   const roll = Math.random();
-  if (complexity <= 2) return roll < 0.90 ? rand(CLUBS_TIER1) : rand(CLUBS_TIER2);
-  if (complexity === 3) return roll < 0.70 ? rand(CLUBS_TIER1) : roll < 0.95 ? rand(CLUBS_TIER2) : rand(CLUBS_TIER3);
-  return roll < 0.55 ? rand(CLUBS_TIER1) : roll < 0.85 ? rand(CLUBS_TIER2) : rand(CLUBS_TIER3);
+  if (complexity <= 2) return roll < 0.88 ? rand(CLUBS_TIER1) : rand(CLUBS_TIER2);
+  if (complexity === 3) return roll < 0.65 ? rand(CLUBS_TIER1) : roll < 0.92 ? rand(CLUBS_TIER2) : rand(CLUBS_TIER3);
+  return roll < 0.50 ? rand(CLUBS_TIER1) : roll < 0.82 ? rand(CLUBS_TIER2) : rand(CLUBS_TIER3);
 }
 
 function rand<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)]; }
@@ -87,29 +86,20 @@ function shuffle<T>(arr: T[]): T[] {
 }
 const clubsOf = (p: Player): string[] => (Array.isArray(p.clubs) ? p.clubs : []);
 
-interface Constraint {
-  test: (p: Player) => boolean;
-  desc: string;
-  kind: string;
-}
+interface Constraint { test: (p: Player) => boolean; desc: string; }
 
 function cNationality(): Constraint {
   const nat = rand(["English","Scottish","Welsh","Irish","French","Spanish","Dutch","Italian",
     "German","Portuguese","Belgian","Brazilian","Argentine","Norwegian","Swedish","Danish",
     "Nigerian","Ghanaian","Australian","American"]);
-  return { test: p => p.nationality === nat, desc: nat, kind: "nat" };
+  return { test: p => p.nationality === nat, desc: nat };
 }
 function cContinent(): Constraint {
   const c = rand(CONTINENTS);
-  return { test: p => c.set.has(p.nationality), desc: c.label, kind: "nat" };
+  return { test: p => c.set.has(p.nationality), desc: c.label };
 }
-function cPosition(): Constraint {
-  const pos = rand(["GK","DEF","MID","FWD"]);
-  return { test: p => p.position === pos, desc: POS_LABEL[pos], kind: "pos" };
-}
-function cClub(club: string): Constraint {
-  return { test: p => clubsOf(p).includes(club), desc: club, kind: `club_${club}` };
-}
+function natOrCont(): Constraint { return Math.random() < 0.5 ? cNationality() : cContinent(); }
+function cClub(club: string): Constraint { return { test: p => clubsOf(p).includes(club), desc: club }; }
 
 type StatKey = "goals" | "apps" | "assists" | "yellows" | "reds";
 const STAT_GET: Record<StatKey, (p: Player) => number> = {
@@ -121,10 +111,10 @@ const STAT_LABEL: Record<StatKey, string> = {
   yellows: "PL yellow cards", reds: "PL red cards",
 };
 const STAT_CANDIDATES: Record<StatKey, number[]> = {
-  goals:   [5,10,15,20,30,40,50,60,75,90,100,120,150,180,200],
+  goals:   [2,5,8,10,15,20,30,40,50,60,75,90,100,120,150,180,200],
   apps:    [25,50,75,100,150,200,250,300,350,400,450,500,550],
-  assists: [5,10,15,20,30,40,50,60,75,90,100],
-  yellows: [5,10,20,30,40,50,60,75,90],
+  assists: [3,5,8,10,15,20,30,40,50,60,75,90,100],
+  yellows: [5,10,15,20,30,40,50,60,75,90],
   reds:    [1,2,3,4,5,6,8],
 };
 
@@ -138,132 +128,156 @@ function countMatches(players: Player[], constraints: Constraint[]): number {
   return n;
 }
 
-type Template = "nat_stat" | "continent_stat" | "pos_stat" | "nat_club" | "continent_club"
-  | "stat_club" | "two_clubs" | "nat_two_clubs" | "continent_two_clubs"
-  | "stat_club_between" | "two_stat_club" | "three_clubs";
+type Dir = "over" | "under";
+function pickDir(): Dir { return Math.random() < 0.5 ? "over" : "under"; }
+// Obscurity nudge: away from goals (famous-defining) toward squad-ish stats.
+function pickStat(pool: StatKey[] = ["goals","assists","yellows","reds","apps"]): StatKey {
+  const weighted: StatKey[] = [];
+  for (const s of pool) { weighted.push(s); if (s !== "goals") weighted.push(s); }
+  return rand(weighted);
+}
 
-const PHASE1_TEMPLATES: Template[] = ["nat_stat","nat_stat","continent_stat","continent_stat","pos_stat","pos_stat","nat_stat","continent_stat","stat_club"];
-const PHASE2_TEMPLATES: Template[] = ["nat_stat","continent_stat","stat_club","stat_club","two_clubs","nat_two_clubs","continent_two_clubs","stat_club_between","two_stat_club","nat_club"];
-const PHASE3_TEMPLATES: Template[] = ["two_stat_club","stat_club_between","nat_two_clubs","continent_two_clubs","three_clubs","stat_club"];
+// Sweep a stat threshold (over/under) for a count inside the window.
+function tuneStat(players: Player[], stat: StatKey, dir: Dir, base: Constraint[], lo: number, hi: number): { c: Constraint; count: number } | null {
+  const mid = (lo + hi) / 2;
+  let best: { c: Constraint; count: number } | null = null;
+  for (const v of shuffle(STAT_CANDIDATES[stat])) {
+    const c: Constraint = dir === "over"
+      ? { test: p => STAT_GET[stat](p) >= v, desc: `over ${v} ${STAT_LABEL[stat]}` }
+      : { test: p => STAT_GET[stat](p) < v,  desc: `under ${v} ${STAT_LABEL[stat]}` };
+    const cnt = countMatches(players, [...base, c]);
+    if (cnt >= lo && cnt <= hi) return { c, count: cnt };
+    if (cnt >= lo - 3 && cnt <= hi + 6 && (!best || Math.abs(cnt - mid) < Math.abs(best.count - mid))) best = { c, count: cnt };
+  }
+  return best;
+}
+
+function tuneBetween(players: Player[], stat: StatKey, base: Constraint[], lo: number, hi: number): { c: Constraint; count: number } | null {
+  const cand = STAT_CANDIDATES[stat];
+  for (const v of shuffle(cand)) {
+    const idx = cand.indexOf(v);
+    const hiV = cand[Math.min(idx + 2, cand.length - 1)];
+    if (hiV <= v) continue;
+    const c: Constraint = { test: p => { const x = STAT_GET[stat](p); return x >= v && x <= hiV; }, desc: `between ${v} and ${hiV} ${STAT_LABEL[stat]}` };
+    const cnt = countMatches(players, [...base, c]);
+    if (cnt >= lo && cnt <= hi) return { c, count: cnt };
+  }
+  return null;
+}
+
+function twoClubs(cx: number): [string, string] {
+  const a = pickClub(cx); let b: string; do { b = pickClub(cx); } while (b === a);
+  return [a, b];
+}
+function threeClubs(cx: number): [string, string, string] {
+  const a = pickClub(cx); let b: string; do { b = pickClub(cx); } while (b === a);
+  let c: string; do { c = pickClub(cx); } while (c === a || c === b);
+  return [a, b, c];
+}
 
 interface TemplateResult { constraints: Constraint[]; description: string; }
+type Template = (players: Player[], lo: number, hi: number, cx: number) => TemplateResult | null;
 
-function tryTemplate(
-  template: Template,
-  players: Player[],
-  window: [number, number],
-  complexity: number,
-  phase: 1 | 2 | 3,
-): TemplateResult | null {
-  const [lo, hi] = window;
-  const mid = (lo + hi) / 2;
+// ─── Templates ─────────────────────────────────────────────────────────────────
+// T1 · Name a {nation/continent} player with (over/under) {stat}
+const t_nat_stat: Template = (players, lo, hi) => {
+  const natC = natOrCont();
+  const t = tuneStat(players, pickStat(), pickDir(), [natC], lo, hi);
+  if (!t) return null;
+  return { constraints: [natC, t.c], description: `Name a ${natC.desc} player with ${t.c.desc}` };
+};
 
-  function tuneStatOver(stat: StatKey, baseConstraints: Constraint[]): { c: Constraint; count: number } | null {
-    let best: { c: Constraint; count: number } | null = null;
-    const useBetween = phase >= 2 && Math.random() < 0.28;
-    for (const v of shuffle(STAT_CANDIDATES[stat])) {
-      let c: Constraint;
-      if (useBetween) {
-        const idx = STAT_CANDIDATES[stat].indexOf(v);
-        const hiV = STAT_CANDIDATES[stat][Math.min(idx + 2, STAT_CANDIDATES[stat].length - 1)];
-        c = hiV > v
-          ? { test: p => { const x = STAT_GET[stat](p); return x >= v && x <= hiV; }, desc: `between ${v} and ${hiV} ${STAT_LABEL[stat]}`, kind: stat }
-          : { test: p => STAT_GET[stat](p) >= v, desc: `over ${v} ${STAT_LABEL[stat]}`, kind: stat };
-      } else {
-        c = { test: p => STAT_GET[stat](p) >= v, desc: `over ${v} ${STAT_LABEL[stat]}`, kind: stat };
-      }
-      const cnt = countMatches(players, [...baseConstraints, c]);
-      if (cnt >= lo && cnt <= hi) return { c, count: cnt };
-      if (!best || Math.abs(cnt - mid) < Math.abs(best.count - mid)) {
-        if (cnt >= lo - 3 && cnt <= hi + 6) best = { c, count: cnt };
-      }
-    }
-    return best && best.count >= lo - 3 && best.count <= hi + 6 ? best : null;
+// T2 · Name a player with (over/under) {stat} and has played for {club}
+const t_stat_club_and: Template = (players, lo, hi, cx) => {
+  const club = pickClub(cx); const cC = cClub(club);
+  const t = tuneStat(players, pickStat(), pickDir(), [cC], lo, hi);
+  if (!t) return null;
+  return { constraints: [cC, t.c], description: `Name a player with ${t.c.desc} who has played for ${club}` };
+};
+
+// T3 · Name a player with (over/under) {stat} for {club}
+const t_stat_for_club: Template = (players, lo, hi, cx) => {
+  const club = pickClub(cx); const cC = cClub(club);
+  const t = tuneStat(players, pickStat(), pickDir(), [cC], lo, hi);
+  if (!t) return null;
+  return { constraints: [cC, t.c], description: `Name a player with ${t.c.desc} for ${club}` };
+};
+
+// T4 · Name a player who has played for {club} and {club}
+const t_two_clubs: Template = (players, lo, hi, cx) => {
+  const [c1, c2] = twoClubs(cx);
+  const constraints = [cClub(c1), cClub(c2)];
+  const cnt = countMatches(players, constraints);
+  if (cnt < lo || cnt > hi) return null;
+  return { constraints, description: `Name a player who has played for ${c1} and ${c2}` };
+};
+
+// T5 · Name a player with (over/under) {appearances} and {goals/assists/yellows/reds} for {club}
+const t_apps_stat_club: Template = (players, lo, hi, cx) => {
+  const club = pickClub(cx); const cC = cClub(club);
+  const dir1 = pickDir(), dir2 = pickDir();
+  const stat2 = rand(["goals","assists","yellows","reds"] as StatKey[]);
+  for (const av of shuffle(STAT_CANDIDATES.apps)) {
+    const aC: Constraint = dir1 === "over"
+      ? { test: p => STAT_GET.apps(p) >= av, desc: `over ${av} PL appearances` }
+      : { test: p => STAT_GET.apps(p) < av,  desc: `under ${av} PL appearances` };
+    const t = tuneStat(players, stat2, dir2, [cC, aC], lo, hi);
+    if (t) return { constraints: [cC, aC, t.c], description: `Name a player with ${aC.desc} and ${t.c.desc} for ${club}` };
   }
+  return null;
+};
 
-  const stat = rand(["goals","apps","assists","yellows","reds"] as StatKey[]);
-  const stat2 = rand((["goals","apps","assists","yellows","reds"] as StatKey[]).filter(s => s !== stat));
-  const natC = Math.random() < 0.5 ? cNationality() : cContinent();
-  const pos = cPosition();
-  const club1 = pickClub(complexity);
-  const club2 = (() => { let c: string; do { c = pickClub(complexity); } while (c === club1); return c; })();
-  const club3 = (() => { let c: string; do { c = pickClub(complexity); } while (c === club1 || c === club2); return c; })();
-  const cC1 = cClub(club1), cC2 = cClub(club2), cC3 = cClub(club3);
+// T6 · Name a player who has played for {club} with between {x} and {y} {stat}
+const t_club_between: Template = (players, lo, hi, cx) => {
+  const club = pickClub(cx); const cC = cClub(club);
+  const t = tuneBetween(players, pickStat(["goals","apps","assists","yellows"]), [cC], lo, hi);
+  if (!t) return null;
+  return { constraints: [cC, t.c], description: `Name a player who has played for ${club} with ${t.c.desc}` };
+};
 
-  switch (template) {
-    case "nat_stat": {
-      const tuned = tuneStatOver(stat, [natC]);
-      if (!tuned) return null;
-      return { constraints: [natC, tuned.c], description: `Name a ${natC.desc} player with ${tuned.c.desc}` };
-    }
-    case "continent_stat": {
-      const cont = rand(CONTINENTS);
-      const cCont: Constraint = { test: p => cont.set.has(p.nationality), desc: cont.label, kind: "nat" };
-      const tuned = tuneStatOver(stat, [cCont]);
-      if (!tuned) return null;
-      return { constraints: [cCont, tuned.c], description: `Name a ${cont.label} player with ${tuned.c.desc}` };
-    }
-    case "pos_stat": {
-      const tuned = tuneStatOver(stat, [pos]);
-      if (!tuned) return null;
-      return { constraints: [pos, tuned.c], description: `Name a ${pos.desc} with ${tuned.c.desc}` };
-    }
-    case "nat_club": {
-      const tuned = tuneStatOver(stat, [natC, cC1]);
-      if (!tuned) return null;
-      return { constraints: [natC, cC1, tuned.c], description: `Name a ${natC.desc} player who has played for ${club1} with ${tuned.c.desc}` };
-    }
-    case "continent_club":
-    case "stat_club": {
-      const tuned = tuneStatOver(stat, [cC1]);
-      if (!tuned) return null;
-      return { constraints: [cC1, tuned.c], description: `Name a player with ${tuned.c.desc} who has played for ${club1}` };
-    }
-    case "two_clubs": {
-      const cnt = countMatches(players, [cC1, cC2]);
-      if (cnt < lo || cnt > hi || cnt <= 5) return null;
-      return { constraints: [cC1, cC2], description: `Name a player who has played for ${club1} and ${club2}` };
-    }
-    case "nat_two_clubs": {
-      const cnt = countMatches(players, [natC, cC1, cC2]);
-      if (cnt < lo || cnt > hi || cnt <= 3) return null;
-      return { constraints: [natC, cC1, cC2], description: `Name a ${natC.desc} player who has played for ${club1} and ${club2}` };
-    }
-    case "continent_two_clubs": {
-      const cont = rand(CONTINENTS);
-      const cCont: Constraint = { test: p => cont.set.has(p.nationality), desc: cont.label, kind: "nat" };
-      const cnt = countMatches(players, [cCont, cC1, cC2]);
-      if (cnt < lo || cnt > hi || cnt <= 3) return null;
-      return { constraints: [cCont, cC1, cC2], description: `Name a ${cont.label} player who has played for ${club1} and ${club2}` };
-    }
-    case "stat_club_between": {
-      const candidates = STAT_CANDIDATES[stat];
-      for (const v of shuffle(candidates)) {
-        const idx = candidates.indexOf(v);
-        const hiV = candidates[Math.min(idx + 2, candidates.length - 1)];
-        if (hiV <= v) continue;
-        const c: Constraint = { test: p => { const x = STAT_GET[stat](p); return x >= v && x <= hiV; }, desc: `between ${v} and ${hiV} ${STAT_LABEL[stat]}`, kind: stat };
-        const cnt = countMatches(players, [cC1, c]);
-        if (cnt >= lo && cnt <= hi) {
-          return { constraints: [cC1, c], description: `Name a player who has played for ${club1} with ${c.desc}` };
-        }
-      }
-      return null;
-    }
-    case "two_stat_club": {
-      const fixed2Val = rand(STAT_CANDIDATES[stat2].slice(0, 5));
-      const cFixed: Constraint = { test: p => STAT_GET[stat2](p) >= fixed2Val, desc: `over ${fixed2Val} ${STAT_LABEL[stat2]}`, kind: stat2 };
-      const tuned = tuneStatOver(stat, [cC1, cFixed]);
-      if (!tuned) return null;
-      return { constraints: [cC1, cFixed, tuned.c], description: `Name a player who has played for ${club1} with ${tuned.c.desc} and ${cFixed.desc}` };
-    }
-    case "three_clubs": {
-      const cnt = countMatches(players, [cC1, cC2, cC3]);
-      if (cnt < lo || cnt > hi || cnt < 2) return null;
-      return { constraints: [cC1, cC2, cC3], description: `Name a player who has played for ${club1}, ${club2} and ${club3}` };
-    }
-    default: return null;
+// T7 · Name a player with (over/under) {appearances/goals/assists} who has played for {club} and {club}
+const t_stat_two_clubs: Template = (players, lo, hi, cx) => {
+  const [c1, c2] = twoClubs(cx);
+  const base = [cClub(c1), cClub(c2)];
+  const t = tuneStat(players, rand(["apps","goals","assists"] as StatKey[]), pickDir(), base, lo, hi);
+  if (!t) return null;
+  return { constraints: [...base, t.c], description: `Name a player with ${t.c.desc} who has played for ${c1} and ${c2}` };
+};
+
+// T8 · Name a {nation/continent} player that has played for {club} and {club}
+const t_nat_two_clubs: Template = (players, lo, hi, cx) => {
+  const natC = natOrCont(); const [c1, c2] = twoClubs(cx);
+  const constraints = [natC, cClub(c1), cClub(c2)];
+  const cnt = countMatches(players, constraints);
+  if (cnt < lo || cnt > hi) return null;
+  return { constraints, description: `Name a ${natC.desc} player who has played for ${c1} and ${c2}` };
+};
+
+// T9 · Name a player that has played for {club}, {club} and {club}
+const t_three_clubs: Template = (players, lo, hi, cx) => {
+  const [c1, c2, c3] = threeClubs(cx);
+  const constraints = [cClub(c1), cClub(c2), cClub(c3)];
+  const cnt = countMatches(players, constraints);
+  if (cnt < lo || cnt > hi) return null;
+  return { constraints, description: `Name a player who has played for ${c1}, ${c2} and ${c3}` };
+};
+
+const BAND1: Template[] = [t_nat_stat, t_stat_club_and, t_stat_for_club, t_two_clubs];
+const BAND2: Template[] = [...BAND1, t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs];
+const BAND3: Template[] = [t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs, t_three_clubs];
+
+// ─── Round → difficulty band + window ──────────────────────────────────────────
+function difficultyForRound(round: number): { window: [number, number]; templates: Template[]; complexity: number } {
+  if (round <= 3) {
+    const w: Record<number, [number, number]> = { 1: [40, 60], 2: [28, 44], 3: [16, 28] };
+    return { window: w[round] ?? [16, 28], templates: BAND1, complexity: 2 };
   }
+  if (round <= 5) {
+    const w: Record<number, [number, number]> = { 4: [22, 34], 5: [8, 15] };
+    return { window: w[round] ?? [8, 15], templates: BAND2, complexity: 3 };
+  }
+  const w: Record<number, [number, number]> = { 6: [11, 18], 7: [8, 14], 8: [6, 11] };
+  return { window: w[round] ?? [3, 8], templates: BAND3, complexity: 4 };
 }
 
 function materialise(players: Player[], constraints: Constraint[], description: string, difficulty: number): KillerQuestion {
@@ -271,28 +285,18 @@ function materialise(players: Player[], constraints: Constraint[], description: 
   return { description, answers, answerCount: answers.length, difficulty };
 }
 
-function generateOne(
-  players: Player[],
-  window: [number, number],
-  phase: 1 | 2 | 3,
-  used: Set<string>,
-  difficulty: number,
-  attempts = 80,
-): KillerQuestion | null {
-  const complexity = phase === 1 ? 2 : phase === 2 ? 3 : 4;
-  const templates = phase === 1 ? PHASE1_TEMPLATES : phase === 2 ? PHASE2_TEMPLATES : PHASE3_TEMPLATES;
+function generateOne(players: Player[], window: [number, number], templates: Template[], cx: number, used: Set<string>, difficulty: number, attempts = 120): KillerQuestion | null {
   const [lo, hi] = window;
-
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    const template = rand(templates);
-    let result: TemplateResult | null = null;
-    try { result = tryTemplate(template, players, window, complexity, phase); } catch { result = null; }
-    if (!result) continue;
-    const finalCount = countMatches(players, result.constraints);
-    if (finalCount < lo || finalCount > hi) continue;
-    if (used.has(result.description)) continue;
-    used.add(result.description);
-    return materialise(players, result.constraints, result.description, difficulty);
+  for (let a = 0; a < attempts; a++) {
+    const tpl = rand(templates);
+    let r: TemplateResult | null = null;
+    try { r = tpl(players, lo, hi, cx); } catch { r = null; }
+    if (!r) continue;
+    const cnt = countMatches(players, r.constraints);
+    if (cnt < lo || cnt > hi) continue;
+    if (used.has(r.description)) continue;
+    used.add(r.description);
+    return materialise(players, r.constraints, r.description, difficulty);
   }
   return null;
 }
@@ -303,51 +307,24 @@ function fallbackQuestion(players: Player[], window: [number, number], used: Set
     const cnt = players.filter(p => num(p.plAppearances) >= t).length;
     if (cnt >= lo && cnt <= hi) {
       const desc = `Name a player with over ${t} PL appearances`;
-      if (!used.has(desc)) {
-        used.add(desc);
-        return materialise(players, [{ test: p => num(p.plAppearances) >= t, desc, kind: "apps" }], desc, difficulty);
-      }
+      if (!used.has(desc)) { used.add(desc); return materialise(players, [{ test: p => num(p.plAppearances) >= t, desc }], desc, difficulty); }
     }
   }
   const desc = `Name a player with over 100 PL appearances`;
-  return materialise(players, [{ test: p => num(p.plAppearances) >= 100, desc, kind: "apps" }], desc, difficulty);
+  return materialise(players, [{ test: p => num(p.plAppearances) >= 100, desc }], desc, difficulty);
 }
 
-// ─── Difficulty curve (147) ────────────────────────────────────────────────────
-// Q1–20:  phase 1, ~55 → 18 answers · Q21–30: phase 2, 30 → 10 · Q31–36: phase 3, 15 → 5
-function difficultyForPosition(idx: number): { window: [number, number]; phase: 1 | 2 | 3 } {
-  if (idx < 20) {
-    const t = idx / 19;
-    const centre = Math.round(55 + (18 - 55) * t);
-    const half = idx < 5 ? 10 : idx < 10 ? 7 : 5;
-    return { window: [Math.max(2, centre - half), centre + half], phase: 1 };
-  }
-  if (idx < 30) {
-    const t = (idx - 20) / 9;
-    const centre = Math.round(30 + (10 - 30) * t);
-    return { window: [Math.max(2, centre - 3), centre + 3], phase: 2 };
-  }
-  const t = (idx - 30) / 5;
-  const centre = Math.round(15 + (4 - 15) * t);
-  return { window: [Math.max(2, centre - 2), centre + 2], phase: 3 };
-}
-
-// A per-game set of used descriptions so the same question doesn't repeat. The
-// host resets it at the start of each game via resetQuestionHistory().
+// Per-game set of used descriptions so the same question doesn't repeat.
 let usedDescriptions = new Set<string>();
 export function resetQuestionHistory(): void { usedDescriptions = new Set<string>(); }
 
 // ─── Public API ────────────────────────────────────────────────────────────────
-// `questionIndex` is the global question number (0-based). It maps onto the 147
-// curve and clamps at 35 so questions past #36 stay at maximum difficulty.
-export function generateQuestion(questionIndex: number): KillerQuestion {
+export function generateQuestion(round: number): KillerQuestion {
   const db = getDb();
-  const idx = Math.min(Math.max(0, Math.floor(questionIndex)), 35);
-  const { window, phase } = difficultyForPosition(idx);
-  const uiDifficulty = Math.min(8, Math.floor(questionIndex / 4.5) + 1);
-
+  const { window, templates, complexity } = difficultyForRound(Math.max(1, Math.floor(round)));
+  const uiDifficulty = Math.min(8, Math.max(1, Math.floor(round)));
   if (db.length > 0) {
-    const q = generateOne(db, window, phase, usedDescriptions, uiDifficulty);
+    const q = generateOne(db, window, templates, complexity, usedDescriptions, uiDifficulty);
     if (q) return q;
     return fallbackQuestion(db, window, usedDescriptions, uiDifficulty);
   }
@@ -359,8 +336,8 @@ export function generateEightBall(harder = false): KillerQuestion {
   const db = getDb();
   const window: [number, number] = harder ? [1, 3] : [2, 5];
   if (db.length > 0) {
-    for (let i = 0; i < 50; i++) {
-      const q = generateOne(db, window, 3, usedDescriptions, 8, 1);
+    for (let i = 0; i < 60; i++) {
+      const q = generateOne(db, window, BAND3, 4, usedDescriptions, 8, 60);
       if (q) return q;
     }
     return fallbackQuestion(db, window, usedDescriptions, 8);
