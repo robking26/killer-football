@@ -35,9 +35,9 @@ const SECTIONS = [
 
 export default function HowToPlay() {
   return (
-    <div style={{ position: "fixed", inset: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", background: "var(--bg)", color: "var(--text)" }}>
-      {/* glow */}
-      <div style={{ position: "absolute", top: -90, right: -70, width: 420, height: 420, borderRadius: "50%",
+    <div style={{ position: "fixed", inset: 0, overflowY: "auto", overflowX: "hidden", WebkitOverflowScrolling: "touch", background: "var(--bg)", color: "var(--text)" }}>
+      {/* glow (kept within bounds so it never causes horizontal scroll) */}
+      <div style={{ position: "absolute", top: -90, right: 0, width: 360, height: 360, borderRadius: "50%",
         background: "radial-gradient(circle, rgba(0,212,255,0.14), transparent 65%)", pointerEvents: "none", zIndex: 0 }} />
 
       <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 20px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 120px)", position: "relative", zIndex: 1 }}>
