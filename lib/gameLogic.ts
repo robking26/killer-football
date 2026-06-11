@@ -213,7 +213,7 @@ export function doStartGame() {
   resetQuestionHistory();
   useKillerStore.setState({
     turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
-    usedPlayerIds: [], eightBallAvailable: true, eightBallQuestion: null, eightBallResult: null, inputValue: "",
+    usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
   });
   send(EVENTS.ORDER_REVEAL, { order, players: s.players });
 }
@@ -302,7 +302,7 @@ export function doPlayAgain() {
     questionNumber: 0,
     inputValue: "",
     usedPlayerIds: [],
-    eightBallAvailable: true,
+    eightBallAvailable: false,
     eightBallQuestion: null,
     eightBallResult: null,
   }));

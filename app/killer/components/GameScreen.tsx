@@ -11,6 +11,9 @@ import EightBallCard from "./EightBallCard";
 import CustomKeyboard from "./CustomKeyboard";
 import { useLeaveIntercept, LeaveConfirmDialog, RejoinVoteOverlay } from "./LeaveConfirm";
 
+// 8-ball is disabled for now — never requested, never displayed (player or spectator).
+const EIGHT_BALL_ENABLED = false;
+
 // Next non-eliminated player after `activeId` in the round-robin (turn order).
 function nextInOrder(turnOrder: string[], players: { id: string; isEliminated: boolean }[], activeId: string): string {
   const n = turnOrder.length;
@@ -102,7 +105,7 @@ export default function GameScreen() {
 
   // Ask the host for an 8-ball question once it's my turn and one's available.
   useEffect(() => {
-    if (isMyTurn && store.turnActive && store.eightBallAvailable && !store.eightBallQuestion) {
+    if (EIGHT_BALL_ENABLED && isMyTurn && store.turnActive && store.eightBallAvailable && !store.eightBallQuestion) {
       requestEightBall();
     }
   }, [isMyTurn, store.turnActive, store.eightBallAvailable, store.eightBallQuestion]);
@@ -214,8 +217,8 @@ export default function GameScreen() {
           )}
         </AnimatePresence>
 
-        {/* 8-ball bonus card */}
-        {store.eightBallAvailable && (
+        {/* 8-ball bonus card (disabled) */}
+        {EIGHT_BALL_ENABLED && store.eightBallAvailable && (
           <EightBallCard
             question={store.eightBallQuestion}
             available={store.eightBallAvailable}
