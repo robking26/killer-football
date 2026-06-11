@@ -45,6 +45,7 @@ export interface GameState {
   round: number;
   currentTurnIndex: number; // index into turnOrder of the active player
   activePlayerId: string;   // authoritative — set by the host, mirrored by clients
+  questionNumber: number;   // global question counter — drives the difficulty curve
   currentQuestion: KillerQuestion | null;
   timerStartedAt: number | null; // ms timestamp
   timerDuration: number; // ms, always 30000
@@ -66,6 +67,7 @@ export interface GameState {
 
   // My input
   myAnswer: string;
+  inputValue: string; // current answer being typed (drives the custom keyboard)
 
   // Leave / vote state
   voteActive: boolean;
@@ -100,6 +102,7 @@ export interface GameState {
   setWinner: (p: KillerPlayer | null) => void;
 
   setMyAnswer: (s: string) => void;
+  setInput: (v: string) => void;
   setVoteActive: (v: boolean) => void;
   setVotePlayerName: (name: string) => void;
   setVotes: (v: Record<string, boolean>) => void;
@@ -126,6 +129,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   round: 1,
   currentTurnIndex: 0,
   activePlayerId: "",
+  questionNumber: 0,
   currentQuestion: null,
   timerStartedAt: null,
   timerDuration: 60000,
@@ -140,6 +144,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   lastResult: null,
   winner: null,
   myAnswer: "",
+  inputValue: "",
   voteActive: false,
   votePlayerName: "",
   votes: {},
@@ -170,6 +175,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   setLastResult: (lastResult) => set({ lastResult }),
   setWinner: (winner) => set({ winner }),
   setMyAnswer: (myAnswer) => set({ myAnswer }),
+  setInput: (inputValue) => set({ inputValue }),
   setVoteActive: (voteActive) => set({ voteActive }),
   setVotePlayerName: (votePlayerName) => set({ votePlayerName }),
   setVotes: (votes) => set({ votes }),

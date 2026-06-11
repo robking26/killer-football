@@ -2,7 +2,7 @@
 // Module-level functions reading useKillerStore.getState() = zero stale closures.
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
 import { useKillerStore, KillerPlayer } from "./killerStore";
-import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, KillerQuestion } from "./killerQuestions";
+import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
 import { findPlayerByName } from "./players";
 import { EVENTS } from "./pusherClient";
 import { send, getChannel } from "./realtime";
@@ -89,28 +89,30 @@ export function doBeginTurn(turnIndex: number, round: number) {
 
   const idx = nextActiveIndex(turnOrder, players, turnIndex);
   const activeId = turnOrder[idx];
-  const difficulty = Math.min(Math.ceil(round / 2), 8);
+  // Global question counter drives the 147 difficulty curve (ramps Q1 → hard).
+  const qNum = useKillerStore.getState().questionNumber;
 
   let question: ReturnType<typeof generateQuestion>;
   try {
-    question = generateQuestion(difficulty);
+    question = generateQuestion(qNum);
   } catch (e) {
     console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
-    const db = useKillerStore.getState().players; // never used — placeholder
-    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty, answerCount: 0 };
+    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
   }
   const timerStartedAt = Date.now();
 
-  console.log("[beginTurn]", { idx, round, difficulty, q: question.description, n: question.answerCount });
+  console.log("[beginTurn]", { idx, round, qNum, q: question.description, n: question.answerCount });
 
   useKillerStore.setState({
     currentQuestion: question,
     currentTurnIndex: idx,
     activePlayerId: activeId,
     round,
+    questionNumber: qNum + 1,
     turnActive: true,
     timerStartedAt,
     myAnswer: "",
+    inputValue: "",
     eightBallResult: null,
   });
 
@@ -208,9 +210,10 @@ export function doStartGame() {
   const s = useKillerStore.getState();
   const active = s.players.filter((p) => !p.isEliminated);
   const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
+  resetQuestionHistory();
   useKillerStore.setState({
-    turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", phase: "order_reveal",
-    usedPlayerIds: [], eightBallAvailable: true, eightBallQuestion: null, eightBallResult: null,
+    turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
+    usedPlayerIds: [], eightBallAvailable: true, eightBallQuestion: null, eightBallResult: null, inputValue: "",
   });
   send(EVENTS.ORDER_REVEAL, { order, players: s.players });
 }
@@ -296,6 +299,8 @@ export function doPlayAgain() {
     votePlayerName: "",
     phase: "lobby",
     activePlayerId: "",
+    questionNumber: 0,
+    inputValue: "",
     usedPlayerIds: [],
     eightBallAvailable: true,
     eightBallQuestion: null,

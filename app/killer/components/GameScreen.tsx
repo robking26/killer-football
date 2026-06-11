@@ -34,10 +34,13 @@ interface ResultState extends Partial<ResultDetail> {
 
 export default function GameScreen() {
   const store = useKillerStore();
-  const [inputVal, setInputVal] = useState("");
-  const [suggestions, setSuggestions] = useState<{ id: string; name: string }[]>([]);
   // Shared across devices — host broadcasts it in QUESTION_START / EIGHT_BALL_UPDATE.
   const excludeIds = useMemo(() => new Set(store.usedPlayerIds), [store.usedPlayerIds]);
+  const [kbOpen, setKbOpen] = useState(true);
+  const suggestions = useMemo(
+    () => (store.inputValue.trim().length >= 2 ? searchPlayers(store.inputValue, excludeIds) : []),
+    [store.inputValue, excludeIds],
+  );
   const [showLeave, setShowLeave] = useState(false);
   const [result, setResult] = useState<ResultState>({ show: false, phase: "result", playerName: "", correct: false });
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
@@ -86,20 +89,16 @@ export default function GameScreen() {
   // Drain the colour from the game UI on a dramatic elimination reveal.
   const draining = result.show && !!result.isEliminated && result.phase === "result";
 
-  // Typing + autocomplete (filtered against shared used-player ids)
-  const handleTyping = useCallback((val: string) => {
-    setInputVal(val);
-    setSuggestions(val.length >= 2 ? searchPlayers(val, excludeIds).slice(0, 6) : []);
-    if (val.length > 0) sendTyping();
-  }, [excludeIds]);
-
-  // Submit
+  // Submit an answer (free text or a tapped suggestion).
   const submit = useCallback((name: string) => {
-    if (!isMyTurn || !store.turnActive) return;
-    setSuggestions([]);
-    setInputVal("");
-    sendAnswer(name);
+    if (!isMyTurn || !store.turnActive || !name.trim()) return;
+    store.setInput("");
+    sendAnswer(name.trim());
   }, [isMyTurn, store.turnActive]);
+
+  // Re-open the keyboard at the start of each of my turns; broadcast typing.
+  useEffect(() => { if (myTurnActive) setKbOpen(true); }, [myTurnActive, store.timerStartedAt]);
+  useEffect(() => { if (myTurnActive && store.inputValue) sendTyping(); }, [store.inputValue, myTurnActive]);
 
   // Ask the host for an 8-ball question once it's my turn and one's available.
   useEffect(() => {
@@ -184,13 +183,14 @@ export default function GameScreen() {
                     {urgent ? "⏳ Hurry — type a player name" : "⚽ Your turn — type a player name"}
                   </p>
                   <div className="w-full rounded-xl px-4 py-3.5 flex items-center"
+                    onClick={() => setKbOpen(true)}
                     style={{
-                      background: "#0F1318", minHeight: 50,
+                      background: "#0F1318", minHeight: 50, cursor: "pointer",
                       border: `1px solid ${urgent ? "rgba(255,59,59,0.6)" : "rgba(0,212,255,0.3)"}`,
                       transition: "border-color 0.3s ease",
                     }}>
-                    {inputVal
-                      ? <span className="font-body text-white text-base">{inputVal}</span>
+                    {store.inputValue
+                      ? <span className="font-body text-white text-base">{store.inputValue}</span>
                       : <span className="font-body text-base" style={{ color: "#4A5568" }}>Search player name…</span>}
                     <span className="answer-caret ml-0.5" />
                   </div>
@@ -228,17 +228,8 @@ export default function GameScreen() {
 
       </div>
 
-      {/* ── Bottom region — custom keyboard on your turn, player tray otherwise ─ */}
-      {myTurnActive ? (
-        <CustomKeyboard
-          value={inputVal}
-          onChange={handleTyping}
-          suggestions={suggestions}
-          onPick={(name) => submit(name)}
-          onSubmit={() => inputVal.trim() && submit(inputVal.trim())}
-          urgent={urgent}
-        />
-      ) : (
+      {/* Player tray (hidden on your own turn — the keyboard takes the bottom) */}
+      {!myTurnActive && (
         <PlayerTray
           players={store.players}
           turnOrder={store.turnOrder}
@@ -250,6 +241,15 @@ export default function GameScreen() {
       )}
 
       </div>{/* end drainable game content */}
+
+      {/* ── Custom keyboard — slides up on your turn (fixed, outside the drain) ─ */}
+      <CustomKeyboard
+        visible={myTurnActive && kbOpen}
+        onClose={() => setKbOpen(false)}
+        onSubmit={(v) => submit(v)}
+        suggestions={suggestions}
+        onPickSuggestion={(name) => submit(name)}
+      />
 
       {/* ── Leave confirm ───────────────────────────────────────────────────── */}
       <AnimatePresence>

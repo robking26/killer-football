@@ -1,132 +1,285 @@
 "use client";
-// CustomKeyboard — on-screen keyboard with a live suggestion strip, reused from
-// the 147.football project. Avoids the native mobile keyboard (which covers the
-// question) and feeds suggestions straight from the player database. The parent
-// owns the text value; this component only emits key/suggestion/submit events.
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { useKillerStore } from "@/lib/killerStore";
+import { Player } from "@/lib/players";
 
-interface Suggestion { id: string; name: string }
+// iOS-style layout: backspace on the RIGHT of row 3, shift/123 on the LEFT
+const ROWS_ALPHA = [
+  ["q","w","e","r","t","y","u","i","o","p"],
+  ["a","s","d","f","g","h","j","k","l"],
+  ["MODE","z","x","c","v","b","n","m","⌫"],
+];
+const ROWS_NUM = [
+  ["1","2","3","4","5","6","7","8","9","0"],
+  ["-","'",".",",","!","?","@","&","#"],
+  ["MODE","(",")","/","\\","_",":","⌫"],
+];
 
 interface Props {
-  value: string;
-  onChange: (v: string) => void;
-  suggestions: Suggestion[];
-  onPick: (name: string) => void;
-  onSubmit: () => void;
-  urgent?: boolean;
+  onSubmit: (name: string) => void;
+  visible: boolean;
+  onClose: () => void;
+  suggestions: Player[];
+  onPickSuggestion: (name: string) => void;
 }
 
-const ALPHA: string[][] = [
-  ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
-  ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
-  ["z", "x", "c", "v", "b", "n", "m"],
-];
-const ALT: string[][] = [
-  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-  ["-", "'", ".", "&"],
-  ["z", "x", "c", "v", "b", "n", "m"], // keep letters reachable on row 3
-];
+export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions, onPickSuggestion }: Props) {
+  const { inputValue, setInput } = useKillerStore();
+  const [shifted, setShifted] = useState(true);
+  const [numMode, setNumMode] = useState(false);
+  const [pressed, setPressed] = useState<string | null>(null);
+  const pressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-export default function CustomKeyboard({ value, onChange, suggestions, onPick, onSubmit, urgent }: Props) {
-  const [alt, setAlt] = useState(false);
-  const rows = alt ? ALT : ALPHA;
+  // Suggestion scroll: track touch to distinguish tap vs scroll
+  const sugTouchStartX = useRef(0);
+  const sugTouchStartY = useRef(0);
+  const sugScrolling = useRef(false);
+  const overlayTouchStart = useRef({ x: 0, y: 0 });
 
-  const press = (ch: string) => onChange((value + ch).slice(0, 40));
-  const backspace = () => onChange(value.slice(0, -1));
+  useEffect(() => {
+    if (inputValue === "" || inputValue.endsWith(" ")) setShifted(true);
+    else setShifted(false);
+  }, [inputValue]);
+
+  function press(key: string) {
+    if (key === "⌫") { setInput(inputValue.slice(0, -1)); return; }
+    if (key === "MODE") { setNumMode(m => !m); return; }
+    const char = (!numMode && shifted) ? key.toUpperCase() : key;
+    setInput(inputValue + char);
+  }
+
+  function handleSubmit() {
+    if (suggestions.length > 0) { onPickSuggestion(suggestions[0].name); }
+    else if (inputValue.trim()) { const v = inputValue; setInput(""); onSubmit(v); }
+  }
+
+  function startBackspaceHold() {
+    holdRef.current = setInterval(() => {
+      const cur = useKillerStore.getState().inputValue;
+      useKillerStore.getState().setInput(cur.slice(0, -1));
+    }, 75);
+  }
+  function stopHold() {
+    if (holdRef.current) { clearInterval(holdRef.current); holdRef.current = null; }
+    if (pressRef.current) { clearTimeout(pressRef.current); pressRef.current = null; }
+    setPressed(null);
+  }
+
+  const ROWS = numMode ? ROWS_NUM : ROWS_ALPHA;
+  const hasInput = inputValue.trim().length > 0 || suggestions.length > 0;
 
   return (
-    <div
-      className="flex-shrink-0"
-      style={{
-        background: "#0B0E13",
-        borderTop: urgent ? "2px solid #FF3B3B" : "1px solid #1E2530",
-        paddingBottom: "calc(env(safe-area-inset-bottom, 8px) + 6px)",
-        transition: "border-color 0.3s ease",
-      }}
-    >
-      {/* Suggestion strip */}
-      <div className="px-3 pt-2.5 pb-1.5" style={{ minHeight: 44 }}>
-        {suggestions.length === 0 ? (
-          <p className="font-body text-sm py-1.5 px-1" style={{ color: "#4A5568" }}>
-            {value ? "No matches — keep typing" : "Start typing a player name…"}
-          </p>
-        ) : (
-          <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-            <AnimatePresence initial={false}>
-              {suggestions.map((s) => (
-                <motion.button
-                  key={s.id}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  onPointerDown={(e) => { e.preventDefault(); onPick(s.name); }}
-                  className="flex-shrink-0 font-body text-sm px-3.5 py-2 rounded-xl btn-press whitespace-nowrap"
-                  style={{ background: "#161B23", border: "1px solid #2A3340", color: "#fff" }}
-                >
-                  {s.name}
-                </motion.button>
-              ))}
-            </AnimatePresence>
-          </div>
-        )}
-      </div>
+    <>
+      {/* Tap-off overlay — allows scroll through, only closes on intentional tap */}
+      {visible && (
+        <div
+          onTouchStart={e => {
+            overlayTouchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }}
+          onTouchEnd={e => {
+            const dx = Math.abs(e.changedTouches[0].clientX - overlayTouchStart.current.x);
+            const dy = Math.abs(e.changedTouches[0].clientY - overlayTouchStart.current.y);
+            if (dx < 8 && dy < 8) onClose();
+          }}
+          style={{ position:"fixed", inset:0, zIndex:99, background:"transparent" }}
+        />
+      )}
 
-      {/* Keys */}
-      <div className="px-1.5 flex flex-col gap-1.5">
-        {rows.map((row, ri) => (
-          <div key={ri} className="flex justify-center gap-1.5">
-            {/* Row 3 gets the 123/ABC toggle on the left and backspace on the right */}
-            {ri === 2 && (
-              <Key wide label={alt ? "ABC" : "123"} onTap={() => setAlt((a) => !a)} muted />
-            )}
-            {row.map((ch) => (
-              <Key key={ch} label={ch} display={ch.toUpperCase()} onTap={() => press(ch)} />
-            ))}
-            {ri === 2 && <Key wide label="⌫" onTap={backspace} muted />}
-          </div>
-        ))}
+      <div style={{
+        position:"fixed", bottom:0, left:0, right:0,
+        transform: visible ? "translateY(0)" : "translateY(110%)",
+        transition: "transform 0.28s cubic-bezier(0.4,0,0.2,1)",
+        zIndex: 100,
+        background: "var(--bg2)",
+        borderTop: "1px solid var(--border2)",
+        borderRadius: "20px 20px 0 0",
+        paddingBottom: "env(safe-area-inset-bottom, 8px)",
+        boxShadow: "0 -8px 40px rgba(0,0,0,0.55)",
+        userSelect: "none", WebkitUserSelect: "none",
+      } as React.CSSProperties}>
 
-        {/* Bottom action row */}
-        <div className="flex gap-1.5 px-0.5 pt-0.5">
-          <Key flex={1} label="clear" onTap={() => onChange("")} muted />
-          <Key flex={3} label="space" onTap={() => press(" ")} />
-          <button
-            onPointerDown={(e) => { e.preventDefault(); onSubmit(); }}
-            className="font-display font-black uppercase text-sm rounded-xl btn-press"
-            style={{
-              flex: 1.4,
-              height: 46,
-              background: value.trim() ? "linear-gradient(135deg, #00D4FF, #0090CC)" : "#1E2530",
-              color: value.trim() ? "#080A0F" : "#4A5568",
-            }}
-          >
-            go →
-          </button>
+        {/* Handle */}
+        <div style={{ display:"flex", justifyContent:"center", padding:"8px 0 4px" }}>
+          <div style={{ width:32, height:3, borderRadius:2, background:"var(--border2)" }} />
+        </div>
+
+        {/* Suggestion strip */}
+        <div
+          onTouchStart={e => {
+            sugTouchStartX.current = e.touches[0].clientX;
+            sugTouchStartY.current = e.touches[0].clientY;
+            sugScrolling.current = false;
+          }}
+          onTouchMove={e => {
+            const dx = Math.abs(e.touches[0].clientX - sugTouchStartX.current);
+            const dy = Math.abs(e.touches[0].clientY - sugTouchStartY.current);
+            if (dx > 6 || dy > 6) sugScrolling.current = true;
+          }}
+          onTouchEnd={e => {
+            if (sugScrolling.current) return;
+            const el = e.target as HTMLElement;
+            const btn = el.closest("[data-suggest]") as HTMLElement | null;
+            if (btn) {
+              const name = btn.getAttribute("data-suggest") || "";
+              if (name) { e.preventDefault(); onPickSuggestion(name); }
+            }
+          }}
+          style={{
+            display:"flex", overflowX:"auto", overflowY:"hidden",
+            scrollbarWidth:"none",
+            WebkitOverflowScrolling:"touch",
+            borderBottom:"1px solid var(--border)",
+            minHeight:48, maxHeight:48,
+            touchAction:"pan-x",
+          } as React.CSSProperties}
+        >
+          {suggestions.length === 0 && (
+            <div style={{ flex:1, display:"flex", alignItems:"center", padding:"0 16px",
+              fontSize:13, color:"var(--text3)", whiteSpace:"nowrap" }}>
+              {inputValue.length > 0 ? "No matches" : "Start typing a player name…"}
+            </div>
+          )}
+          {suggestions.map((p, i) => (
+            <div
+              key={p.id}
+              data-suggest={p.name}
+              onClick={() => onPickSuggestion(p.name)}
+              style={{
+                flexShrink:0, padding:"0 18px", height:48,
+                borderRight:"1px solid var(--border)",
+                background: i===0 ? "var(--surface2)" : "transparent",
+                display:"flex", flexDirection:"column", alignItems:"flex-start", justifyContent:"center",
+                gap:1, cursor:"pointer",
+              }}
+            >
+              <span style={{ fontSize:14, fontWeight:700, color:i===0?"var(--brand)":"var(--text)", whiteSpace:"nowrap" }}>
+                {p.name}
+              </span>
+              <span style={{ fontSize:10, fontWeight:600, color:"var(--text3)", letterSpacing:"0.04em", whiteSpace:"nowrap" }}>
+                {p.position} · {p.nationality}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Keys */}
+        <div style={{ padding:"5px 5px 3px", display:"flex", flexDirection:"column", gap:5 }}>
+          {ROWS.map((row, ri) => (
+            <div key={ri} style={{ display:"flex", gap:4, justifyContent:"center" }}>
+              {row.map(key => {
+                const isBack = key === "⌫";
+                const isMode = key === "MODE";
+                const isSpecial = isBack || isMode;
+                const isActive = pressed === key;
+                const label = isMode ? (numMode ? "ABC" : "123") : isBack ? "⌫" : (!numMode && shifted) ? key.toUpperCase() : key;
+
+                return (
+                  <button
+                    key={key}
+                    onPointerDown={e => {
+                      e.preventDefault();
+                      setPressed(key);
+                      if (isBack) {
+                        press(key);
+                        pressRef.current = setTimeout(() => startBackspaceHold(), 380);
+                      } else {
+                        press(key);
+                      }
+                    }}
+                    onPointerUp={stopHold}
+                    onPointerLeave={stopHold}
+                    onPointerCancel={stopHold}
+                    style={{
+                      height:44,
+                      flex: isSpecial ? "0 0 46px" : 1,
+                      maxWidth: isSpecial ? 46 : 40,
+                      borderRadius:9, border:"none",
+                      background: isActive ? "var(--text)" : isSpecial ? "var(--surface3)" : "var(--surface2)",
+                      color: isActive ? "var(--bg)" : isBack ? "var(--text2)" : "var(--text)",
+                      fontSize: isMode ? 13 : 17, fontWeight: 700,
+                      fontFamily:"Inter,-apple-system,sans-serif",
+                      cursor:"pointer",
+                      boxShadow: isActive ? "none" : "0 1px 0 rgba(0,0,0,0.5)",
+                      transform: isActive ? "scale(0.92) translateY(1px)" : "none",
+                      transition:"background 0.05s,transform 0.05s,box-shadow 0.05s",
+                      display:"flex", alignItems:"center", justifyContent:"center",
+                      WebkitTapHighlightColor:"transparent",
+                      touchAction:"none",
+                    } as React.CSSProperties}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+
+          {/* Bottom row: clear | space bar | go */}
+          <div style={{ display:"flex", gap:4 }}>
+            <button
+              onPointerDown={e => { e.preventDefault(); setInput(""); setPressed("clear"); }}
+              onPointerUp={stopHold} onPointerLeave={stopHold}
+              style={{
+                height:44, flex:"0 0 60px", borderRadius:9, border:"none",
+                background: pressed==="clear" ? "var(--text)" : "var(--surface3)",
+                color: pressed==="clear" ? "var(--bg)" : "var(--text2)",
+                fontSize:13, fontWeight:700, letterSpacing:"0.04em",
+                cursor:"pointer",
+                boxShadow: pressed==="clear" ? "none" : "0 1px 0 rgba(0,0,0,0.5)",
+                transform: pressed==="clear" ? "scale(0.92) translateY(1px)" : "none",
+                transition:"background 0.05s,transform 0.05s",
+                fontFamily:"Inter,-apple-system,sans-serif",
+                WebkitTapHighlightColor:"transparent", touchAction:"none",
+              } as React.CSSProperties}
+            >
+              clear
+            </button>
+
+            <button
+              onPointerDown={e => { e.preventDefault(); setInput(inputValue + " "); setPressed("space"); }}
+              onPointerUp={stopHold} onPointerLeave={stopHold}
+              style={{
+                height:44, flex:1, borderRadius:9, border:"none",
+                background: pressed==="space" ? "var(--text)" : "var(--surface2)",
+                color: pressed==="space" ? "var(--bg)" : "var(--text3)",
+                fontSize:13, fontWeight:600, letterSpacing:"0.05em",
+                cursor:"pointer",
+                boxShadow: pressed==="space" ? "none" : "0 1px 0 rgba(0,0,0,0.5)",
+                transform: pressed==="space" ? "scale(0.92) translateY(1px)" : "none",
+                transition:"background 0.05s,transform 0.05s",
+                fontFamily:"Inter,-apple-system,sans-serif",
+                WebkitTapHighlightColor:"transparent", touchAction:"none",
+              } as React.CSSProperties}
+            >
+              space
+            </button>
+
+            <button
+              onPointerDown={e => { e.preventDefault(); setPressed("go"); handleSubmit(); }}
+              onPointerUp={stopHold} onPointerLeave={stopHold}
+              style={{
+                height:44, flex:"0 0 72px", borderRadius:9, border:"none",
+                background: hasInput
+                  ? pressed==="go" ? "var(--brand-dim)" : "linear-gradient(135deg,var(--brand),var(--brand-2))"
+                  : "var(--surface3)",
+                color: hasInput ? "var(--brand-ink)" : "var(--text3)",
+                fontSize:13, fontWeight:800, letterSpacing:"0.03em",
+                cursor:"pointer",
+                boxShadow: hasInput
+                  ? pressed==="go" ? "none" : "0 1px 0 rgba(0,0,0,0.4),0 3px 12px rgba(0,232,118,0.25)"
+                  : "0 1px 0 rgba(0,0,0,0.5)",
+                transform: pressed==="go" ? "scale(0.92) translateY(1px)" : "none",
+                transition:"background 0.05s,transform 0.05s",
+                fontFamily:"Inter,-apple-system,sans-serif",
+                WebkitTapHighlightColor:"transparent", touchAction:"none",
+              } as React.CSSProperties}
+            >
+              {suggestions.length > 0 ? "pick →" : "go →"}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function Key({
-  label, display, onTap, wide, flex, muted,
-}: { label: string; display?: string; onTap: () => void; wide?: boolean; flex?: number; muted?: boolean }) {
-  return (
-    <button
-      onPointerDown={(e) => { e.preventDefault(); onTap(); }}
-      className={`font-body rounded-xl btn-press flex items-center justify-center ${wide ? "px-3" : ""}`}
-      style={{
-        flex: flex ?? 1,
-        minWidth: wide ? 46 : 0,
-        height: 46,
-        fontSize: label.length > 1 ? 13 : 18,
-        background: muted ? "#161B23" : "#2A3340",
-        color: "#fff",
-        border: "1px solid #1E2530",
-      }}
-    >
-      {display ?? label}
-    </button>
+    </>
   );
 }

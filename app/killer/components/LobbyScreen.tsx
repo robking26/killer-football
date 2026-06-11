@@ -6,6 +6,7 @@ import { connectRoom, send, isConfigured } from "@/lib/realtime";
 import { initBindings } from "@/lib/gameLogic";
 import { EVENTS } from "@/lib/pusherClient";
 import PlayerAvatar from "./PlayerAvatar";
+import ExampleQuestions from "./ExampleQuestions";
 
 interface Props {
   onGameStart: () => void;
@@ -124,6 +125,10 @@ export default function LobbyScreen({ onGameStart }: Props) {
               <p className="text-center font-body text-sm" style={{ color: "#FFB800" }}>⚠️ Pusher not configured — add env vars to Vercel</p>
             </div>
           )}
+
+          <div className="mb-6">
+            <ExampleQuestions />
+          </div>
 
           <button
             className="btn-press w-full py-5 rounded-2xl mb-4 font-display font-black text-2xl uppercase tracking-wide"

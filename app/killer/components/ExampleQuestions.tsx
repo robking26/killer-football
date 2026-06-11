@@ -1,0 +1,59 @@
+"use client";
+// Example-questions cycle — reused from 147.football. Cycles through sample
+// trivia questions with a fade + progress dots so the landing screen shows the
+// kind of question the engine asks.
+import { useEffect, useState } from "react";
+
+const EXAMPLE_QUESTIONS = [
+  "Name an English forward with over 100 Premier League goals",
+  "Name a French player with over 50 PL appearances",
+  "Name a goalkeeper with over 200 PL appearances",
+  "Name a Brazilian player with over 30 PL assists",
+  "Name a player who scored between 10 and 30 PL goals for Liverpool",
+  "Name a player with over 50 PL yellow cards who played for Arsenal",
+  "Name a South American player who played for Chelsea and Liverpool",
+];
+
+export default function ExampleQuestions() {
+  const [qIdx, setQIdx] = useState(0);
+  const [fading, setFading] = useState(false);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setFading(true);
+      setTimeout(() => {
+        setQIdx((i) => (i + 1) % EXAMPLE_QUESTIONS.length);
+        setFading(false);
+      }, 300);
+    }, 3400);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <div style={{
+      background: "var(--surface)", border: "1px solid var(--border2)", borderRadius: 20,
+      padding: "16px 18px", boxShadow: "0 8px 32px rgba(0,0,0,0.35)",
+    }}>
+      <div style={{ fontSize: 10, fontWeight: 700, color: "var(--brand)", letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: 8 }}>
+        Example question
+      </div>
+      <div style={{
+        fontSize: 16, fontWeight: 700, color: "var(--text)", lineHeight: 1.4, minHeight: 44,
+        opacity: fading ? 0 : 1,
+        transform: fading ? "translateY(4px)" : "translateY(0)",
+        transition: "opacity 0.28s ease, transform 0.28s ease",
+      }}>
+        {EXAMPLE_QUESTIONS[qIdx]}
+      </div>
+      <div style={{ display: "flex", gap: 4, marginTop: 12 }}>
+        {EXAMPLE_QUESTIONS.map((_, i) => (
+          <div key={i} style={{
+            height: 2, borderRadius: 2, flex: 1,
+            background: i === qIdx ? "var(--brand)" : "var(--border2)",
+            transition: "background 0.3s",
+          }} />
+        ))}
+      </div>
+    </div>
+  );
+}

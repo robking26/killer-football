@@ -6,6 +6,7 @@
 // let BotDriver auto-answer on each bot's turn. Everything else — order reveal,
 // turns, lives, eliminations, the winner screen — is the real game flow.
 import { useKillerStore, KillerPlayer } from "./killerStore";
+import { resetQuestionHistory } from "./killerQuestions";
 
 const BOT_NAMES = [
   "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana",
@@ -57,6 +58,7 @@ export function startTestGame(cfg: TestConfig): void {
   const players = spectate ? bots : [human, ...bots];
   const turnOrder = players.map((p) => p.id).sort(() => Math.random() - 0.5);
 
+  resetQuestionHistory();
   useKillerStore.setState({
     phase: "order_reveal",
     roomCode: "TEST",
@@ -70,10 +72,12 @@ export function startTestGame(cfg: TestConfig): void {
     round: 1,
     currentTurnIndex: 0,
     activePlayerId: "",
+    questionNumber: 0,
     currentQuestion: null,
     timerStartedAt: null,
     turnActive: false,
     myAnswer: "",
+    inputValue: "",
 
     usedPlayerIds: [],
     eightBallAvailable: true,

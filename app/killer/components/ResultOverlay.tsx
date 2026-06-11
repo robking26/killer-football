@@ -128,9 +128,10 @@ export default function ResultOverlay({
                     <div className="mt-3">
                       <p className="font-body text-[10px] uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Possible answers</p>
                       <div className="flex flex-wrap gap-2">
-                        {sampleAnswers.slice(0, 5).map((name) => (
+                        {sampleAnswers.slice(0, 5).map((name, i) => (
                           <span key={name} className="font-body text-sm px-3 py-1.5 rounded-xl"
-                            style={{ background: "#161B23", border: "1px solid #2A3340", color: "#fff" }}>
+                            style={{ background: "var(--surface2)", border: "1px solid var(--border)",
+                                     color: i === 0 ? "var(--brand)" : "var(--text)", fontWeight: 700 }}>
                             {name}
                           </span>
                         ))}

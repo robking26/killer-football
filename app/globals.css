@@ -4,6 +4,24 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Palette tokens used by the ported keyboard + example-question card */
+:root {
+  --brand:     #00E876;
+  --brand-2:   #00D1C1;
+  --brand-dim: #00A855;
+  --brand-ink: #031109;
+  --bg:        #080A0F;
+  --bg2:       #111318;
+  --surface:   #16181F;
+  --surface2:  #1D2028;
+  --surface3:  #252830;
+  --border:    #272B35;
+  --border2:   #32374A;
+  --text:      #FFFFFF;
+  --text2:     #9BA3B8;
+  --text3:     #555F78;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
