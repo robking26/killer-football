@@ -38,21 +38,25 @@ export default function OrderReveal({ onDone }: Props) {
   }, [ordered.length, onDone]);
 
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6">
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-center mb-10"
+    <div style={{ height: "100dvh", overflowY: "auto" }}>
+      <div
+        className="min-h-full flex flex-col items-center justify-center px-6"
+        style={{ paddingTop: "max(env(safe-area-inset-top, 16px), 28px)", paddingBottom: 100 }}
       >
-        <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
-          Round Order
-        </p>
-        <h2 className="font-display font-black text-5xl uppercase text-white">
-          The Draw 🎲
-        </h2>
-      </motion.div>
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center mb-8 flex-shrink-0"
+        >
+          <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
+            Round Order
+          </p>
+          <h2 className="font-display font-black text-5xl uppercase text-white">
+            The Draw 🎲
+          </h2>
+        </motion.div>
 
-      <div className="w-full max-w-sm flex flex-col gap-3">
+        <div className="w-full max-w-sm flex flex-col gap-3 flex-shrink-0">
         <AnimatePresence>
           {ordered.map((player, idx) => (
             <motion.div
@@ -87,19 +91,20 @@ export default function OrderReveal({ onDone }: Props) {
         </AnimatePresence>
       </div>
 
-      <AnimatePresence>
-        {done && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="mt-10"
-          >
-            <p className="font-display font-black text-3xl uppercase gradient-text text-center">
-              Let's Go! ⚽
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        <AnimatePresence>
+          {done && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="mt-10 flex-shrink-0"
+            >
+              <p className="font-display font-black text-3xl uppercase gradient-text text-center">
+                Let&apos;s Go! ⚽
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

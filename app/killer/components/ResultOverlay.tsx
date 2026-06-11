@@ -107,26 +107,32 @@ export default function ResultOverlay({
                   </div>
                 )}
 
-                {/* Question + answer recap */}
-                <div className="mt-5 rounded-2xl px-5 py-4 text-left"
+                {/* Question + answer recap — the focal point of the slate */}
+                <div className="mt-5 w-full rounded-2xl px-5 py-5 text-left"
                   style={{ background: "#0F1318", border: "1px solid #1E2530" }}>
                   {question && (
                     <>
-                      <p className="font-body text-[10px] uppercase tracking-widest mb-1" style={{ color: "#4A5568" }}>Question</p>
-                      <p className="font-body text-sm leading-snug text-white mb-3">{question}</p>
+                      <p className="font-body text-[10px] uppercase tracking-[0.2em] mb-1.5" style={{ color: "#4A5568" }}>Question</p>
+                      <p className="font-body font-semibold text-lg leading-snug text-white mb-4">{question}</p>
                     </>
                   )}
                   {answer ? (
-                    <p className="font-body text-sm" style={{ color: "#4A5568" }}>
-                      Answered: <span style={{ color: correct ? "#00D4FF" : "#fff" }}>&ldquo;{answer}&rdquo;</span>
-                    </p>
+                    <div>
+                      <p className="font-body text-[10px] uppercase tracking-[0.2em] mb-1" style={{ color: "#4A5568" }}>
+                        {correct ? "Answered" : "They said"}
+                      </p>
+                      <p className="font-display font-black uppercase leading-none"
+                        style={{ fontSize: 26, color: correct ? "#00D4FF" : "#FF3B3B" }}>
+                        {answer}
+                      </p>
+                    </div>
                   ) : timedOut ? (
-                    <p className="font-body text-sm" style={{ color: "#4A5568" }}>No answer given</p>
+                    <p className="font-display font-black uppercase" style={{ fontSize: 22, color: "#FF3B3B" }}>No answer given</p>
                   ) : null}
 
                   {!correct && sampleAnswers.length > 0 && (
-                    <div className="mt-3">
-                      <p className="font-body text-[10px] uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Possible answers</p>
+                    <div className="mt-4">
+                      <p className="font-body text-[10px] uppercase tracking-[0.2em] mb-2" style={{ color: "#4A5568" }}>Possible answers</p>
                       <div className="flex flex-wrap gap-2">
                         {sampleAnswers.slice(0, 5).map((name, i) => (
                           <span key={name} className="font-body text-sm px-3 py-1.5 rounded-xl"

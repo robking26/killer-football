@@ -202,7 +202,7 @@ export function doHandleResult(
     const wrapped = nextIdx <= fresh.currentTurnIndex;
     const newRound = wrapped ? fresh.round + 1 : fresh.round;
     doBeginTurn(nextIdx, newRound);
-  }, 4800);
+  }, 5700);
 }
 
 // ── HOST: start the game from the lobby ────────────────────────────────────────

@@ -147,6 +147,43 @@ body::before {
   animation: caretBlink 1s step-start infinite;
 }
 
+/* ── Winner slate drama ─────────────────────────────────────────────────────── */
+@keyframes spinRays { to { transform: rotate(360deg); } }
+@keyframes winnerGlowPulse {
+  0%, 100% { box-shadow: 0 0 60px rgba(255,184,0,0.45), inset 0 1px 4px rgba(255,255,255,0.3); }
+  50%      { box-shadow: 0 0 110px rgba(255,184,0,0.85), inset 0 1px 4px rgba(255,255,255,0.3); }
+}
+@keyframes nameShimmer {
+  0%   { background-position: -150% 0; }
+  100% { background-position: 250% 0; }
+}
+@keyframes crownFloat { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-7px) rotate(4deg); } }
+
+.winner-rays {
+  position: absolute;
+  width: 150vw; height: 150vw;
+  max-width: 760px; max-height: 760px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255,184,0,0.10) 0deg 8deg,
+    transparent 8deg 22deg
+  );
+  border-radius: 50%;
+  animation: spinRays 26s linear infinite;
+  pointer-events: none;
+  mask-image: radial-gradient(closest-side, #000 30%, transparent 72%);
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent 72%);
+}
+.winner-glow { animation: winnerGlowPulse 2.4s ease-in-out infinite; }
+.winner-crown { animation: crownFloat 3s ease-in-out infinite; }
+.winner-name-shimmer {
+  background: linear-gradient(100deg, #FFD700 20%, #FFFBE6 45%, #FFB800 55%, #FFD700 80%);
+  background-size: 200% auto;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: nameShimmer 3.2s linear infinite;
+}
+
 /* Timer ring */
 @keyframes timerPulse {
   0%, 100% { opacity: 1; }

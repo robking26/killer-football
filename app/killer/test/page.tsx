@@ -55,6 +55,22 @@ export default function KillerTestPage() {
     useKillerStore.setState({ phase: "home", turnActive: false, winner: null });
   }, []);
 
+  // Jump straight to the winner slate (with everyone else knocked out) for previewing.
+  const previewWinner = useCallback(() => {
+    startTestGame(config);
+    const ps = useKillerStore.getState().players;
+    const winId = config.humanName ? "you" : ps[0]?.id;
+    const winner = ps.find((p) => p.id === winId) ?? ps[0];
+    if (!winner) return;
+    const upd = ps.map((p, i) =>
+      p.id === winner.id
+        ? { ...p, isEliminated: false, isSpectating: false, lives: Math.max(1, p.lives) }
+        : { ...p, isEliminated: true, isSpectating: true, lives: 0, eliminatedAt: i + 1 },
+    );
+    useKillerStore.setState({ players: upd, winner, phase: "game_over", turnActive: false });
+    setStarted(true);
+  }, [config]);
+
   // ── Setup screen ──────────────────────────────────────────────────────────
   if (!started) {
     // Min 1 bot in play mode (so there are 2 players); min 2 bots when spectating.
@@ -146,6 +162,12 @@ export default function KillerTestPage() {
             {dbReady ? "Start game ⚽" : "Loading database…"}
           </button>
 
+          <button onClick={previewWinner}
+            className="btn-press w-full py-3.5 rounded-2xl font-body font-bold text-sm uppercase tracking-wide"
+            style={{ background: "#161B23", border: "1px solid rgba(255,184,0,0.35)", color: "#FFB800" }}>
+            👑 Preview winner screen
+          </button>
+
           <p className="font-body text-xs text-center" style={{ color: "#4A5568" }}>
             Tip: in <b>Play</b> mode you answer on your turn; in <b>Spectate</b> mode you just watch
             the AI play. If you get knocked out, you keep spectating until a winner is crowned.
@@ -176,6 +198,11 @@ export default function KillerTestPage() {
             className="font-body text-xs px-3 py-1.5 rounded-full btn-press"
             style={{ background: "#161B23", border: "1px solid #1E2530", color: "#fff" }}>
             Restart
+          </button>
+          <button onClick={previewWinner}
+            className="font-body text-xs px-3 py-1.5 rounded-full btn-press"
+            style={{ background: "#161B23", border: "1px solid rgba(255,184,0,0.35)", color: "#FFB800" }}>
+            👑 Winner
           </button>
           <button onClick={newGame}
             className="font-body text-xs px-3 py-1.5 rounded-full btn-press"

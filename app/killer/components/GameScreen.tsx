@@ -77,11 +77,11 @@ export default function GameScreen() {
       setResult({ show: true, phase: "result", nextName, ...r });
       timers.forEach(clearTimeout);
       timers.length = 0;
-      if (nextName) timers.push(setTimeout(() => setResult((prev) => ({ ...prev, phase: "next" })), 2100));
+      if (nextName) timers.push(setTimeout(() => setResult((prev) => ({ ...prev, phase: "next" })), 3300));
       timers.push(setTimeout(() => {
         setResult((prev) => ({ ...prev, show: false }));
         setJustLostLife(null);
-      }, 4600));
+      }, 5500));
     });
     return () => { unsub(); timers.forEach(clearTimeout); };
   }, []);
