@@ -81,7 +81,7 @@ export default function GameScreen() {
       timers.push(setTimeout(() => {
         setResult((prev) => ({ ...prev, show: false }));
         setJustLostLife(null);
-      }, 3300));
+      }, 4600));
     });
     return () => { unsub(); timers.forEach(clearTimeout); };
   }, []);
