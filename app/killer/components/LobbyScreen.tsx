@@ -31,14 +31,27 @@ export default function LobbyScreen({ onGameStart }: Props) {
   const [joinError, setJoinError] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [fromLink, setFromLink] = useState(false);
 
-  // Deep link: /killer?room=CODE opens straight into join with the code filled.
+  // Deep link: /killer?room=CODE enters the lobby automatically. If we remember
+  // the player's name from a previous game they join with zero taps; otherwise
+  // they get a streamlined "enter your name → Join CODE" screen.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const room = new URLSearchParams(window.location.search).get("room");
-    if (room && store.phase !== "lobby") {
-      setMode("join");
-      setCodeInput(room.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4));
+    if (!room || store.phase === "lobby") return;
+    const code = room.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    if (code.length !== 4) return;
+
+    setMode("join");
+    setCodeInput(code);
+    setFromLink(true);
+
+    let saved = "";
+    try { saved = (localStorage.getItem("killer:name") || "").trim(); } catch {}
+    if (saved) {
+      setNameInput(saved);
+      joinRoom(saved, code); // auto-join returning players
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -51,6 +64,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
     const code = generateRoomCode();
     const playerId = generatePlayerId();
+    try { localStorage.setItem("killer:name", nameInput.trim()); } catch {}
     const hostPlayer: KillerPlayer = {
       id: playerId, name: nameInput.trim(), lives: 3,
       isEliminated: false, isTyping: false, isHost: true, isSpectating: false,
@@ -75,13 +89,15 @@ export default function LobbyScreen({ onGameStart }: Props) {
   }, [nameInput]);
 
   // ── Join room (client) ──────────────────────────────────────────────────────
-  const joinRoom = useCallback(async () => {
-    if (!nameInput.trim() || codeInput.length !== 4) return;
+  const joinRoom = useCallback(async (nameArg?: string, codeArg?: string) => {
+    const name = (nameArg ?? nameInput).trim();
+    const code = (codeArg ?? codeInput).toUpperCase();
+    if (!name || code.length !== 4) return;
     setConnecting(true);
     setJoinError("");
 
-    const code = codeInput.toUpperCase();
     const playerId = generatePlayerId();
+    try { localStorage.setItem("killer:name", name); } catch {}
 
     useKillerStore.setState({
       roomCode: code,
@@ -105,7 +121,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
     initBindings();
     // Announce ourselves to the host
-    send(EVENTS.PLAYER_JOIN, { playerId, name: nameInput.trim() });
+    send(EVENTS.PLAYER_JOIN, { playerId, name });
 
     setConnecting(false);
     useKillerStore.setState({ phase: "lobby" });
@@ -177,13 +193,26 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
   // ── JOIN (pre-connect form) ────────────────────────────────────────────────
   if (mode === "join" && store.phase !== "lobby") {
+    const ready = nameInput.trim().length > 0 && codeInput.length === 4;
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
-          <button className="mb-6 font-body text-sm" style={{ color: "#4A5568" }} onClick={() => setMode("choose")}>
-            ← Back
-          </button>
-          <h2 className="font-display font-black text-4xl uppercase mb-8 text-white">Join Room</h2>
+          {!fromLink && (
+            <button className="mb-6 font-body text-sm" style={{ color: "#4A5568" }} onClick={() => setMode("choose")}>
+              ← Back
+            </button>
+          )}
+
+          {fromLink ? (
+            <div className="mb-8">
+              <p className="font-body text-xs uppercase tracking-widest mb-1" style={{ color: "#4A5568" }}>You&apos;ve been invited to</p>
+              <h2 className="font-display font-black text-3xl uppercase text-white leading-none">
+                Room <span className="gradient-text">{codeInput}</span>
+              </h2>
+            </div>
+          ) : (
+            <h2 className="font-display font-black text-4xl uppercase mb-8 text-white">Join Room</h2>
+          )}
 
           <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Your Name</label>
           <input
@@ -192,18 +221,24 @@ export default function LobbyScreen({ onGameStart }: Props) {
             placeholder="Enter your name"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && ready) joinRoom(); }}
             maxLength={20}
+            autoFocus={fromLink}
           />
 
-          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Room Code</label>
-          <input
-            className="w-full rounded-2xl px-5 py-4 mb-6 font-display font-black text-3xl text-center tracking-widest text-white uppercase"
-            style={{ background: "#161B23", border: "1px solid #1E2530" }}
-            placeholder="XXXX"
-            value={codeInput}
-            onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 4))}
-            maxLength={4}
-          />
+          {!fromLink && (
+            <>
+              <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Room Code</label>
+              <input
+                className="w-full rounded-2xl px-5 py-4 mb-6 font-display font-black text-3xl text-center tracking-widest text-white uppercase"
+                style={{ background: "#161B23", border: "1px solid #1E2530" }}
+                placeholder="XXXX"
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 4))}
+                maxLength={4}
+              />
+            </>
+          )}
 
           {joinError && (
             <p className="text-center font-body text-sm mb-4" style={{ color: "#FF3B3B" }}>{joinError}</p>
@@ -212,15 +247,15 @@ export default function LobbyScreen({ onGameStart }: Props) {
           <button
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
             style={{
-              background: nameInput.trim() && codeInput.length === 4
-                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
-              color: nameInput.trim() && codeInput.length === 4 ? "#080A0F" : "#4A5568",
+              background: ready ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
+              color: ready ? "#080A0F" : "#4A5568",
               border: "1px solid #1E2530",
+              marginTop: fromLink ? 8 : 0,
             }}
-            onClick={joinRoom}
-            disabled={connecting || !nameInput.trim() || codeInput.length !== 4}
+            onClick={() => joinRoom()}
+            disabled={connecting || !ready}
           >
-            {connecting ? "Connecting…" : "Join"}
+            {connecting ? "Joining…" : fromLink ? `Join ${codeInput}` : "Join"}
           </button>
         </motion.div>
       </div>
