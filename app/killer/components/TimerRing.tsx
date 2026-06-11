@@ -5,10 +5,11 @@ interface Props {
   startedAt: number | null;
   duration: number; // ms
   onExpire?: () => void;
+  onUrgentChange?: (urgent: boolean) => void;
   size?: number;
 }
 
-export default function TimerRing({ startedAt, duration, onExpire, size = 72 }: Props) {
+export default function TimerRing({ startedAt, duration, onExpire, onUrgentChange, size = 72 }: Props) {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -28,6 +29,8 @@ export default function TimerRing({ startedAt, duration, onExpire, size = 72 }: 
   const seconds = Math.ceil(remaining / 1000);
   const fraction = remaining / duration;
   const urgent = seconds <= 10;
+
+  useEffect(() => { onUrgentChange?.(urgent); }, [urgent, onUrgentChange]);
 
   const r = (size / 2) - 5;
   const circumference = 2 * Math.PI * r;

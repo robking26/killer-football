@@ -9,7 +9,7 @@ interface Props {
 }
 
 export default function OrderReveal({ onDone }: Props) {
-  const { turnOrder, players } = useKillerStore();
+  const { turnOrder, players, isHost } = useKillerStore();
   const [revealed, setRevealed] = useState<number>(-1);
   const [done, setDone] = useState(false);
 
@@ -20,39 +20,40 @@ export default function OrderReveal({ onDone }: Props) {
   useEffect(() => {
     if (ordered.length === 0) return;
 
-    // Reveal one by one
+    // Reveal one by one — then wait for the host to start (no auto-start).
     let i = 0;
     const interval = setInterval(() => {
       setRevealed(i);
       i++;
       if (i >= ordered.length) {
         clearInterval(interval);
-        setTimeout(() => {
-          setDone(true);
-          setTimeout(onDone, 800);
-        }, 1200);
+        setTimeout(() => setDone(true), 1000);
       }
     }, 600);
 
     return () => clearInterval(interval);
-  }, [ordered.length, onDone]);
+  }, [ordered.length]);
 
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6">
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="text-center mb-10"
+    <div style={{ height: "100dvh", overflowY: "auto" }}>
+      <div
+        className="min-h-full flex flex-col items-center justify-center px-6"
+        style={{ paddingTop: "max(env(safe-area-inset-top, 16px), 28px)", paddingBottom: 100 }}
       >
-        <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
-          Round Order
-        </p>
-        <h2 className="font-display font-black text-5xl uppercase text-white">
-          The Draw 🎲
-        </h2>
-      </motion.div>
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center mb-8 flex-shrink-0"
+        >
+          <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
+            Round Order
+          </p>
+          <h2 className="font-display font-black text-5xl uppercase text-white">
+            The Draw 🎲
+          </h2>
+        </motion.div>
 
-      <div className="w-full max-w-sm flex flex-col gap-3">
+        <div className="w-full max-w-sm flex flex-col gap-3 flex-shrink-0">
         <AnimatePresence>
           {ordered.map((player, idx) => (
             <motion.div
@@ -87,19 +88,30 @@ export default function OrderReveal({ onDone }: Props) {
         </AnimatePresence>
       </div>
 
-      <AnimatePresence>
-        {done && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="mt-10"
-          >
-            <p className="font-display font-black text-3xl uppercase gradient-text text-center">
-              Let's Go! ⚽
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        <AnimatePresence>
+          {done && (
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-10 w-full max-w-sm flex-shrink-0"
+            >
+              {isHost ? (
+                <button
+                  onClick={onDone}
+                  className="btn-press w-full py-5 rounded-2xl font-display font-black uppercase text-2xl tracking-wide"
+                  style={{ background: "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)", color: "#080A0F", boxShadow: "0 0 40px rgba(0,212,255,0.25)" }}
+                >
+                  Start Game ⚽
+                </button>
+              ) : (
+                <p className="font-body text-center text-sm" style={{ color: "#4A5568" }}>
+                  Waiting for the host to start…
+                </p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

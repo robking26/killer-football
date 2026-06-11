@@ -2,7 +2,7 @@
 // Module-level functions reading useKillerStore.getState() = zero stale closures.
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
 import { useKillerStore, KillerPlayer } from "./killerStore";
-import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, KillerQuestion } from "./killerQuestions";
+import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
 import { findPlayerByName } from "./players";
 import { EVENTS } from "./pusherClient";
 import { send, getChannel } from "./realtime";
@@ -26,6 +26,7 @@ export interface ResultDetail {
   playerName: string;
   correct: boolean;
   answer?: string;
+  question?: string;
   sampleAnswers: string[];
   timedOut?: boolean;
   remainingLives: number;
@@ -88,28 +89,30 @@ export function doBeginTurn(turnIndex: number, round: number) {
 
   const idx = nextActiveIndex(turnOrder, players, turnIndex);
   const activeId = turnOrder[idx];
-  const difficulty = Math.min(Math.ceil(round / 2), 8);
+  // Difficulty is banded by round (rounds 1–3 / 4–5 / 6+).
+  const qNum = useKillerStore.getState().questionNumber;
 
   let question: ReturnType<typeof generateQuestion>;
   try {
-    question = generateQuestion(difficulty);
+    question = generateQuestion(round);
   } catch (e) {
     console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
-    const db = useKillerStore.getState().players; // never used — placeholder
-    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty, answerCount: 0 };
+    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
   }
   const timerStartedAt = Date.now();
 
-  console.log("[beginTurn]", { idx, round, difficulty, q: question.description, n: question.answerCount });
+  console.log("[beginTurn]", { idx, round, q: question.description, n: question.answerCount });
 
   useKillerStore.setState({
     currentQuestion: question,
     currentTurnIndex: idx,
     activePlayerId: activeId,
     round,
+    questionNumber: qNum + 1,
     turnActive: true,
     timerStartedAt,
     myAnswer: "",
+    inputValue: "",
     eightBallResult: null,
   });
 
@@ -145,11 +148,18 @@ export function doHandleResult(
   // Mark the named player as used so nobody (on any device) can reuse them.
   if (answer) consumePlayer(answer);
 
+  const priorElim = s.players.filter((p) => p.isEliminated).length;
   const updPlayers = s.players.map((p) => {
     if (p.id !== playerId) return p;
     const lives = correct ? p.lives : p.lives - 1;
     const eliminated = lives <= 0;
-    return { ...p, lives: Math.max(0, lives), isEliminated: eliminated, isSpectating: eliminated };
+    return {
+      ...p,
+      lives: Math.max(0, lives),
+      isEliminated: eliminated,
+      isSpectating: eliminated,
+      eliminatedAt: eliminated ? (p.eliminatedAt ?? priorElim + 1) : p.eliminatedAt,
+    };
   });
   const player = updPlayers.find((p) => p.id === playerId)!;
 
@@ -162,6 +172,7 @@ export function doHandleResult(
     playerName: player.name,
     correct,
     answer,
+    question: question.description,
     sampleAnswers,
     timedOut,
     remainingLives: player.lives,
@@ -191,7 +202,7 @@ export function doHandleResult(
     const wrapped = nextIdx <= fresh.currentTurnIndex;
     const newRound = wrapped ? fresh.round + 1 : fresh.round;
     doBeginTurn(nextIdx, newRound);
-  }, 3500);
+  }, 5700);
 }
 
 // ── HOST: start the game from the lobby ────────────────────────────────────────
@@ -199,9 +210,10 @@ export function doStartGame() {
   const s = useKillerStore.getState();
   const active = s.players.filter((p) => !p.isEliminated);
   const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
+  resetQuestionHistory();
   useKillerStore.setState({
-    turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", phase: "order_reveal",
-    usedPlayerIds: [], eightBallAvailable: true, eightBallQuestion: null, eightBallResult: null,
+    turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
+    usedPlayerIds: [], eightBallAvailable: true, eightBallQuestion: null, eightBallResult: null, inputValue: "",
   });
   send(EVENTS.ORDER_REVEAL, { order, players: s.players });
 }
@@ -287,6 +299,8 @@ export function doPlayAgain() {
     votePlayerName: "",
     phase: "lobby",
     activePlayerId: "",
+    questionNumber: 0,
+    inputValue: "",
     usedPlayerIds: [],
     eightBallAvailable: true,
     eightBallQuestion: null,
@@ -343,6 +357,7 @@ export function initBindings() {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host already set its own state
     useKillerStore.setState({
+      phase: "playing", // leave the draw page when the host starts the game
       activePlayerId: data.activePlayerId,
       currentQuestion: {
         description: data.question.description,
@@ -478,17 +493,22 @@ export function initBindings() {
     const s = useKillerStore.getState();
     if (data.leftPlayerId === s.myPlayerId) return; // the leaver is gone anyway
     myVoted = false;
-    // Mark the leaver as eliminated
-    useKillerStore.setState((prev) => ({
+    // Mark the leaver as eliminated (recording their elimination order)
+    useKillerStore.setState((prev) => {
+      const priorElim = prev.players.filter((p) => p.isEliminated).length;
+      return {
       players: prev.players.map((p) =>
-        p.id === data.leftPlayerId ? { ...p, isEliminated: true, isSpectating: true, lives: 0 } : p
+        p.id === data.leftPlayerId
+          ? { ...p, isEliminated: true, isSpectating: true, lives: 0, eliminatedAt: p.eliminatedAt ?? priorElim + 1 }
+          : p
       ),
       voteActive: true,
       votePlayerName: data.playerName,
       votes: {},
       voteNeeded: data.needed,
       turnActive: false, // pause the game
-    }));
+      };
+    });
   });
 
   // ── VOTE_CONTINUE — host tallies ────────────────────────────────────────────

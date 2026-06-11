@@ -4,6 +4,24 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Palette tokens used by the ported keyboard + example-question card */
+:root {
+  --brand:     #00E876;
+  --brand-2:   #00D1C1;
+  --brand-dim: #00A855;
+  --brand-ink: #031109;
+  --bg:        #080A0F;
+  --bg2:       #111318;
+  --surface:   #16181F;
+  --surface2:  #1D2028;
+  --surface3:  #252830;
+  --border:    #272B35;
+  --border2:   #32374A;
+  --text:      #FFFFFF;
+  --text2:     #9BA3B8;
+  --text3:     #555F78;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -100,6 +118,76 @@ body::before {
 
 .typing-dot:nth-child(2) { animation-delay: 0.2s; }
 .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes answeringPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.answering-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00D4FF;
+  box-shadow: 0 0 6px #00D4FF;
+  animation: answeringPulse 1s ease-in-out infinite;
+}
+
+@keyframes caretBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.answer-caret {
+  display: inline-block;
+  width: 2px;
+  height: 20px;
+  background: #00D4FF;
+  animation: caretBlink 1s step-start infinite;
+}
+
+/* ── Winner slate drama ─────────────────────────────────────────────────────── */
+@keyframes spinRays {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes winnerGlowPulse {
+  0%, 100% { box-shadow: 0 0 60px rgba(255,184,0,0.45), inset 0 1px 4px rgba(255,255,255,0.3); }
+  50%      { box-shadow: 0 0 110px rgba(255,184,0,0.85), inset 0 1px 4px rgba(255,255,255,0.3); }
+}
+@keyframes nameShimmer {
+  0%   { background-position: -150% 0; }
+  100% { background-position: 250% 0; }
+}
+@keyframes crownFloat { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-7px) rotate(4deg); } }
+
+.winner-rays {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 150vw; height: 150vw;
+  max-width: 760px; max-height: 760px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255,184,0,0.10) 0deg 8deg,
+    transparent 8deg 22deg
+  );
+  border-radius: 50%;
+  animation: spinRays 26s linear infinite;
+  pointer-events: none;
+  mask-image: radial-gradient(closest-side, #000 30%, transparent 72%);
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent 72%);
+}
+.winner-glow { animation: winnerGlowPulse 2.4s ease-in-out infinite; }
+.winner-crown { animation: crownFloat 3s ease-in-out infinite; }
+.winner-name-shimmer {
+  background: linear-gradient(100deg, #FFD700 20%, #FFFBE6 45%, #FFB800 55%, #FFD700 80%);
+  background-size: 200% auto;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: nameShimmer 3.2s linear infinite;
+}
 
 /* Timer ring */
 @keyframes timerPulse {

@@ -17,119 +17,137 @@ export default function WinnerScreen({ winner, players, onPlayAgain }: Props) {
     if (fired.current) return;
     fired.current = true;
 
-    // FC-style confetti burst — cyan + white
-    const burst = (particleRatio: number, opts: confetti.Options) => {
-      confetti({
-        origin: { y: 0.6 },
-        ...opts,
-        particleCount: Math.floor(200 * particleRatio),
-        colors: ["#00D4FF", "#ffffff", "#0090CC", "#FFB800"],
-      });
-    };
+    const gold = ["#FFD700", "#FFB800", "#FFFBE6", "#00D4FF", "#ffffff"];
+    const burst = (ratio: number, opts: confetti.Options) =>
+      confetti({ origin: { y: 0.5 }, ...opts, particleCount: Math.floor(240 * ratio), colors: gold });
 
-    burst(0.25, { spread: 26, startVelocity: 55 });
-    burst(0.2, { spread: 60 });
-    burst(0.35, { spread: 100, decay: 0.91, scalar: 0.8 });
-    burst(0.1, { spread: 120, startVelocity: 25, decay: 0.92, scalar: 1.2 });
-    burst(0.1, { spread: 120, startVelocity: 45 });
+    // Opening blast
+    burst(0.3, { spread: 30, startVelocity: 60 });
+    burst(0.25, { spread: 70 });
+    burst(0.4, { spread: 110, decay: 0.91, scalar: 0.9 });
+    burst(0.12, { spread: 130, startVelocity: 30, decay: 0.92, scalar: 1.3 });
+
+    // Side cannons + a delayed second wave for sustained drama
+    const cannons = [
+      setTimeout(() => confetti({ particleCount: 90, angle: 60, spread: 70, origin: { x: 0, y: 0.7 }, colors: gold }), 250),
+      setTimeout(() => confetti({ particleCount: 90, angle: 120, spread: 70, origin: { x: 1, y: 0.7 }, colors: gold }), 250),
+      setTimeout(() => burst(0.35, { spread: 120, startVelocity: 50 }), 1400),
+    ];
+    return () => cannons.forEach(clearTimeout);
   }, []);
 
-  const eliminated = players.filter((p) => p.isEliminated);
+  const eliminated = [...players]
+    .filter((p) => p.isEliminated)
+    .sort((a, b) => (b.eliminatedAt ?? 0) - (a.eliminatedAt ?? 0)); // last out first (runner-up on top)
 
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6 relative">
-      {/* Champion badge */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.5 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: "spring", stiffness: 200, damping: 18, delay: 0.2 }}
-        className="mb-6"
-      >
-        <div
-          className="w-24 h-24 rounded-full flex items-center justify-center"
-          style={{
-            background: "linear-gradient(135deg, #FFD700, #FFB800)",
-            boxShadow: "0 0 60px rgba(255,184,0,0.4)",
-          }}
-        >
-          <span style={{ fontSize: "48px" }}>🏆</span>
+    <div style={{ height: "100dvh", overflowY: "auto", overflowX: "hidden", position: "relative", width: "100%" }}>
+      {/* Gold ambient wash */}
+      <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
+        background: "radial-gradient(ellipse 80% 55% at 50% 38%, rgba(255,184,0,0.16), transparent 70%)" }} />
+
+      <div className="min-h-full flex flex-col items-center px-6"
+        style={{ paddingTop: "max(env(safe-area-inset-top, 16px), 36px)", paddingBottom: 110 }}>
+
+        {/* ── Hero ─────────────────────────────────────────────────────────── */}
+        <div className="relative flex flex-col items-center justify-center" style={{ paddingTop: 24 }}>
+          <div className="winner-rays" />
+
+          {/* Crown */}
+          <motion.div
+            initial={{ y: -60, opacity: 0, scale: 0.4 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            transition={{ type: "spring", stiffness: 240, damping: 12, delay: 0.1 }}
+            className="winner-crown relative z-10"
+            style={{ fontSize: 46, lineHeight: 1, marginBottom: -6 }}
+          >
+            👑
+          </motion.div>
+
+          {/* Trophy badge */}
+          <motion.div
+            initial={{ scale: 0.3, opacity: 0, rotate: -12 }}
+            animate={{ scale: 1, opacity: 1, rotate: 0 }}
+            transition={{ type: "spring", stiffness: 200, damping: 16, delay: 0.2 }}
+            className="winner-glow relative z-10 flex items-center justify-center"
+            style={{ width: 116, height: 116, borderRadius: "50%",
+              background: "linear-gradient(135deg, #FFD700, #FFB800)" }}
+          >
+            <span style={{ fontSize: 60 }}>🏆</span>
+          </motion.div>
+
+          {/* CHAMPION */}
+          <motion.p
+            initial={{ opacity: 0, letterSpacing: "0.6em" }}
+            animate={{ opacity: 1, letterSpacing: "0.34em" }}
+            transition={{ delay: 0.45, duration: 0.5 }}
+            className="font-body font-bold uppercase mt-6 relative z-10"
+            style={{ fontSize: 13, color: "#FFB800" }}
+          >
+            Champion
+          </motion.p>
+
+          {/* Winner name */}
+          <motion.h1
+            initial={{ scale: 0.5, opacity: 0, y: 14 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 180, damping: 13, delay: 0.5 }}
+            className="winner-name-shimmer font-display font-black uppercase leading-none text-center relative z-10 mt-1"
+            style={{ fontSize: "clamp(52px, 16vw, 92px)", letterSpacing: "-0.02em" }}
+          >
+            {winner.name}
+          </motion.h1>
+
+          <motion.p
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.8 }}
+            className="font-body text-sm mt-3 relative z-10" style={{ color: "#8A93A2" }}
+          >
+            Last player standing 🎯
+          </motion.p>
         </div>
-      </motion.div>
 
-      {/* Winner name */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-        className="text-center mb-2"
-      >
-        <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
-          Winner
-        </p>
-        <h1
-          className="font-display font-black uppercase leading-none gradient-text-gold"
-          style={{ fontSize: "clamp(44px, 12vw, 72px)", letterSpacing: "-0.02em" }}
-        >
-          {winner.name}
-        </h1>
-      </motion.div>
-
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.6 }}
-        className="font-body text-sm mb-10 text-center"
-        style={{ color: "#4A5568" }}
-      >
-        Last man standing 🎯
-      </motion.p>
-
-      {/* Eliminated order */}
-      {eliminated.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.7 }}
-          className="w-full max-w-sm mb-8"
-        >
-          <p className="font-body text-xs uppercase tracking-widest mb-3 text-center" style={{ color: "#4A5568" }}>
-            Eliminated
-          </p>
-          <div className="flex flex-col gap-2">
-            {[...eliminated].reverse().map((p, i) => (
-              <div
-                key={p.id}
-                className="flex items-center gap-3 rounded-2xl px-4 py-3"
-                style={{ background: "#0F1318", border: "1px solid #1E2530", opacity: 0.6 }}
-              >
-                <span style={{ fontSize: "16px" }}>💀</span>
-                <p className="font-body text-sm" style={{ color: "#4A5568" }}>{p.name}</p>
-                <div className="ml-auto flex gap-1">
-                  {Array.from({ length: 3 }).map((_, li) => (
-                    <span key={li} style={{ fontSize: "10px", opacity: 0.2 }}>🩶</span>
-                  ))}
+        {/* ── Knocked out ──────────────────────────────────────────────────── */}
+        {eliminated.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }}
+            className="w-full max-w-sm mt-10"
+          >
+            <p className="font-body text-xs uppercase tracking-widest mb-3 text-center" style={{ color: "#4A5568" }}>
+              Knocked out
+            </p>
+            <div className="flex flex-col gap-2">
+              {eliminated.map((p, i) => (
+                <div key={p.id} className="flex items-center gap-3 rounded-2xl px-4 py-3"
+                  style={{ background: "#0F1318", border: "1px solid #1E2530", opacity: 0.75 }}>
+                  <span style={{ fontSize: 15, width: 22, textAlign: "center", color: "#4A5568" }}>
+                    {i === 0 ? "🥈" : i === 1 ? "🥉" : "💀"}
+                  </span>
+                  <p className="font-body text-sm flex-1" style={{ color: i === 0 ? "#9BA3B8" : "#4A5568" }}>{p.name}</p>
+                  <span className="font-body text-xs" style={{ color: "#4A5568" }}>
+                    {i === 0 ? "Runner-up" : `${ordinal(i + 2)} place`}
+                  </span>
                 </div>
-              </div>
-            ))}
-          </div>
-        </motion.div>
-      )}
+              ))}
+            </div>
+          </motion.div>
+        )}
 
-      {/* Play again */}
-      <motion.button
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.9 }}
-        className="btn-press w-full max-w-sm py-5 rounded-2xl font-display font-black uppercase text-2xl tracking-wide"
-        style={{
-          background: "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)",
-          color: "#080A0F",
-          boxShadow: "0 0 40px rgba(0,212,255,0.2)",
-        }}
-        onClick={onPlayAgain}
-      >
-        Play Again ⚽
-      </motion.button>
+        {/* ── Play again ───────────────────────────────────────────────────── */}
+        <motion.button
+          initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1 }}
+          className="btn-press w-full max-w-sm py-5 rounded-2xl font-display font-black uppercase text-2xl tracking-wide mt-9"
+          style={{ background: "linear-gradient(135deg, #FFD700 0%, #FFB800 100%)", color: "#080A0F",
+            boxShadow: "0 0 50px rgba(255,184,0,0.3)" }}
+          onClick={onPlayAgain}
+        >
+          Play Again ⚽
+        </motion.button>
+      </div>
     </div>
   );
+}
+
+function ordinal(n: number): string {
+  const s = ["th", "st", "nd", "rd"]; const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
