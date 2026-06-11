@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 
 interface Props {
   show: boolean;
+  phase: "result" | "next";
   playerName: string;
   correct: boolean;
   answer?: string;
@@ -11,10 +12,12 @@ interface Props {
   timedOut?: boolean;
   remainingLives?: number;
   isEliminated?: boolean;
+  nextName?: string;
 }
 
 export default function ResultOverlay({
   show,
+  phase,
   playerName,
   correct,
   answer,
@@ -23,7 +26,20 @@ export default function ResultOverlay({
   timedOut,
   remainingLives = 0,
   isEliminated,
+  nextName,
 }: Props) {
+  // Accent + headline per outcome
+  const accent = correct ? "#00D4FF" : "#FF3B3B";
+  const headline = isEliminated ? "Eliminated" : correct ? "Correct!" : timedOut ? "Time's Up" : "Wrong!";
+  const bigEmoji = isEliminated ? "💀" : correct ? "🎯" : "💔";
+  const subline = isEliminated
+    ? `${playerName} is out of the game`
+    : correct
+    ? `${playerName} survives the round`
+    : timedOut
+    ? `${playerName} ran out of time — a life lost`
+    : `${playerName} loses a life`;
+
   return (
     <AnimatePresence>
       {show && (
@@ -31,118 +47,126 @@ export default function ResultOverlay({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end justify-center pb-8 px-6"
-          style={{ background: "rgba(8,10,15,0.85)", backdropFilter: "blur(8px)" }}
+          className="fixed inset-0 z-50 flex items-center justify-center px-6"
+          style={{ background: isEliminated ? "rgba(4,5,8,0.94)" : "rgba(8,10,15,0.9)", backdropFilter: "blur(10px)" }}
         >
-          <motion.div
-            initial={{ y: 60, scale: 0.95 }}
-            animate={{ y: 0, scale: 1 }}
-            exit={{ y: 60, scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 280, damping: 26 }}
-            className="w-full max-w-sm rounded-3xl overflow-hidden"
-            style={{
-              background: "#161B23",
-              border: correct
-                ? "1px solid rgba(0,212,255,0.3)"
-                : isEliminated
-                ? "1px solid rgba(255,59,59,0.5)"
-                : "1px solid rgba(255,59,59,0.25)",
-            }}
-          >
-            {/* Result header */}
-            <div
-              className="px-6 py-6 text-center"
-              style={{
-                background: correct
-                  ? "rgba(0,212,255,0.06)"
-                  : isEliminated
-                  ? "rgba(255,59,59,0.1)"
-                  : "rgba(255,59,59,0.06)",
-              }}
-            >
-              <div className="text-5xl mb-3">
-                {isEliminated ? "💀" : correct ? "✅" : timedOut ? "⏰" : "❌"}
-              </div>
-              <p
-                className="font-display font-black text-3xl uppercase leading-tight"
-                style={{ color: correct ? "#00D4FF" : isEliminated ? "#FF3B3B" : "#FF3B3B" }}
+          <AnimatePresence mode="wait">
+            {phase === "result" ? (
+              // ── STATE A: the result for the player who just answered ──────────
+              <motion.div
+                key="result"
+                initial={{ scale: 0.85, opacity: 0, y: 20 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.9, opacity: 0, y: -20 }}
+                transition={{ type: "spring", stiffness: 260, damping: 22 }}
+                className="w-full max-w-sm text-center"
               >
-                {isEliminated
-                  ? `${playerName} OUT`
-                  : correct
-                  ? "Correct!"
-                  : timedOut
-                  ? "Time's Up"
-                  : "Wrong!"}
-              </p>
-              <p className="font-body text-sm mt-1" style={{ color: "#4A5568" }}>
-                {isEliminated
-                  ? `${playerName} has been eliminated 💀`
-                  : correct
-                  ? `${playerName} keeps their lives`
-                  : `${playerName} loses a life · ${remainingLives} remaining`}
-              </p>
-            </div>
+                {/* Big dramatic emoji */}
+                <motion.div
+                  initial={{ scale: 0.2, rotate: isEliminated ? -25 : 0 }}
+                  animate={
+                    isEliminated
+                      ? { scale: [0.2, 1.3, 1], rotate: [-25, 8, 0] }
+                      : correct
+                      ? { scale: [0.2, 1.25, 1] }
+                      : { scale: [0.2, 1.2, 1], x: [0, -10, 10, -6, 6, 0] }
+                  }
+                  transition={{ duration: isEliminated ? 0.9 : 0.6 }}
+                  style={{ fontSize: isEliminated ? "96px" : "80px", lineHeight: 1, filter: `drop-shadow(0 0 24px ${accent}66)` }}
+                >
+                  {bigEmoji}
+                </motion.div>
 
-            {/* Question + answer recap (shown for both correct and wrong) */}
-            <div className="px-6 py-4">
-              {question && (
-                <div className="mb-3">
-                  <p className="font-body text-xs uppercase tracking-widest mb-1" style={{ color: "#4A5568" }}>
-                    Question
-                  </p>
-                  <p className="font-body text-sm leading-snug text-white">{question}</p>
-                </div>
-              )}
+                <motion.h1
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.15 }}
+                  className="font-display font-black uppercase leading-none mt-3"
+                  style={{ fontSize: isEliminated ? "52px" : "44px", color: accent, letterSpacing: "-0.02em",
+                           textShadow: `0 0 30px ${accent}55` }}
+                >
+                  {headline}
+                </motion.h1>
 
-              {answer ? (
-                <p className="font-body text-sm mb-3" style={{ color: "#4A5568" }}>
-                  Answered:{" "}
-                  <span style={{ color: correct ? "#00D4FF" : "#fff" }}>&ldquo;{answer}&rdquo;</span>
-                </p>
-              ) : timedOut ? (
-                <p className="font-body text-sm mb-3" style={{ color: "#4A5568" }}>
-                  No answer — ran out of time
-                </p>
-              ) : null}
+                <p className="font-body text-sm mt-2" style={{ color: "#8A93A2" }}>{subline}</p>
 
-              {!correct && sampleAnswers.length > 0 && (
-                <>
-                  <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
-                    Possible answers
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {sampleAnswers.slice(0, 5).map((name) => (
-                      <span
-                        key={name}
-                        className="font-body text-xs px-3 py-1.5 rounded-full"
-                        style={{ background: "#0F1318", border: "1px solid #1E2530", color: "#fff" }}
-                      >
-                        {name}
-                      </span>
-                    ))}
+                {/* Lives */}
+                {!isEliminated && (
+                  <div className="flex justify-center items-center gap-1.5 mt-4">
+                    {Array.from({ length: Math.min(Math.max(3, remainingLives + (correct ? 0 : 1)), 5) }).map((_, i) => {
+                      const lost = !correct && i === remainingLives; // the heart just broken
+                      return (
+                        <motion.span key={i}
+                          animate={lost ? { scale: [1, 1.6, 0.9, 1], rotate: [0, -8, 8, 0] } : {}}
+                          transition={{ duration: 0.6, delay: 0.3 }}
+                          style={{ fontSize: "22px", opacity: i < remainingLives ? 1 : lost ? 1 : 0.18 }}>
+                          {i < remainingLives ? "❤️" : lost ? "💔" : "🩶"}
+                        </motion.span>
+                      );
+                    })}
                   </div>
-                </>
-              )}
-            </div>
+                )}
 
-            {/* Lives remaining visual */}
-            {!isEliminated && (
-              <div className="px-6 pb-5 flex justify-center gap-2">
-                {Array.from({ length: Math.min(Math.max(3, remainingLives), 5) }).map((_, i) => (
-                  <span
-                    key={i}
-                    style={{
-                      fontSize: "20px",
-                      opacity: i < remainingLives ? 1 : 0.15,
-                    }}
-                  >
-                    {i < remainingLives ? "❤️" : "🩶"}
-                  </span>
-                ))}
-              </div>
+                {/* Question + answer recap */}
+                <div className="mt-5 rounded-2xl px-5 py-4 text-left"
+                  style={{ background: "#0F1318", border: "1px solid #1E2530" }}>
+                  {question && (
+                    <>
+                      <p className="font-body text-[10px] uppercase tracking-widest mb-1" style={{ color: "#4A5568" }}>Question</p>
+                      <p className="font-body text-sm leading-snug text-white mb-3">{question}</p>
+                    </>
+                  )}
+                  {answer ? (
+                    <p className="font-body text-sm" style={{ color: "#4A5568" }}>
+                      Answered: <span style={{ color: correct ? "#00D4FF" : "#fff" }}>&ldquo;{answer}&rdquo;</span>
+                    </p>
+                  ) : timedOut ? (
+                    <p className="font-body text-sm" style={{ color: "#4A5568" }}>No answer given</p>
+                  ) : null}
+
+                  {!correct && sampleAnswers.length > 0 && (
+                    <div className="mt-3">
+                      <p className="font-body text-[10px] uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Possible answers</p>
+                      <div className="flex flex-wrap gap-2">
+                        {sampleAnswers.slice(0, 5).map((name) => (
+                          <span key={name} className="font-body text-sm px-3 py-1.5 rounded-xl"
+                            style={{ background: "#161B23", border: "1px solid #2A3340", color: "#fff" }}>
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            ) : (
+              // ── STATE B: teeing up the next player ───────────────────────────
+              <motion.div
+                key="next"
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ type: "spring", stiffness: 240, damping: 20 }}
+                className="w-full max-w-sm text-center"
+              >
+                <p className="font-body text-xs uppercase tracking-[0.3em] mb-3" style={{ color: "#4A5568" }}>Up next</p>
+                <motion.h1
+                  initial={{ scale: 0.7, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 200, damping: 14 }}
+                  className="font-display font-black uppercase leading-none gradient-text"
+                  style={{ fontSize: "clamp(40px, 12vw, 64px)", letterSpacing: "-0.02em" }}
+                >
+                  {nextName}
+                </motion.h1>
+                <motion.p
+                  initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}
+                  className="font-body text-sm mt-3" style={{ color: "#8A93A2" }}>
+                  Get ready… ⚽
+                </motion.p>
+              </motion.div>
             )}
-          </motion.div>
+          </AnimatePresence>
         </motion.div>
       )}
     </AnimatePresence>

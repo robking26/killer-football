@@ -26,8 +26,10 @@ function nextInOrder(turnOrder: string[], players: { id: string; isEliminated: b
 
 interface ResultState extends Partial<ResultDetail> {
   show: boolean;
+  phase: "result" | "next";
   playerName: string;
   correct: boolean;
+  nextName?: string;
 }
 
 export default function GameScreen() {
@@ -37,7 +39,7 @@ export default function GameScreen() {
   // Shared across devices — host broadcasts it in QUESTION_START / EIGHT_BALL_UPDATE.
   const excludeIds = useMemo(() => new Set(store.usedPlayerIds), [store.usedPlayerIds]);
   const [showLeave, setShowLeave] = useState(false);
-  const [result, setResult] = useState<ResultState>({ show: false, playerName: "", correct: false });
+  const [result, setResult] = useState<ResultState>({ show: false, phase: "result", playerName: "", correct: false });
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
   const [urgent, setUrgent] = useState(false);
 
@@ -60,18 +62,29 @@ export default function GameScreen() {
   const voteNeeded     = useKillerStore((s) => s.voteNeeded);
   const votesFor       = Object.values(votes).filter((v) => v === true).length;
 
-  // Result overlay — fed by gameLogic emitter (host AND clients)
+  // Result overlay — fed by gameLogic emitter (host AND clients). Two beats:
+  // (A) the result for the player who just answered, then (B) tee up the next.
   useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
     const unsub = onResult((r: ResultDetail) => {
       if (!r.correct) setJustLostLife(r.playerId);
-      setResult({ show: true, ...r });
-      setTimeout(() => {
+      const s = useKillerStore.getState();
+      const nextId = nextInOrder(s.turnOrder, s.players, s.activePlayerId);
+      const nextName = s.players.find((p) => p.id === nextId)?.name ?? "";
+      setResult({ show: true, phase: "result", nextName, ...r });
+      timers.forEach(clearTimeout);
+      timers.length = 0;
+      if (nextName) timers.push(setTimeout(() => setResult((prev) => ({ ...prev, phase: "next" })), 2100));
+      timers.push(setTimeout(() => {
         setResult((prev) => ({ ...prev, show: false }));
         setJustLostLife(null);
-      }, 3000);
+      }, 3300));
     });
-    return unsub;
+    return () => { unsub(); timers.forEach(clearTimeout); };
   }, []);
+
+  // Drain the colour from the game UI on a dramatic elimination reveal.
+  const draining = result.show && !!result.isEliminated && result.phase === "result";
 
   // Typing + autocomplete (filtered against shared used-player ids)
   const handleTyping = useCallback((val: string) => {
@@ -97,6 +110,10 @@ export default function GameScreen() {
 
   return (
     <div className="flex flex-col" style={{ height: "100dvh" }}>
+
+      {/* Game content — colour drains out on a dramatic elimination ─────────── */}
+      <div className="flex flex-col flex-1 min-h-0"
+        style={{ filter: draining ? "grayscale(1) brightness(0.5)" : "none", transition: "filter 0.7s ease" }}>
 
       {/* ── Sticky header — focus on the player answering + who's next ───────── */}
       <div className="flex-shrink-0 px-5"
@@ -232,6 +249,8 @@ export default function GameScreen() {
         />
       )}
 
+      </div>{/* end drainable game content */}
+
       {/* ── Leave confirm ───────────────────────────────────────────────────── */}
       <AnimatePresence>
         {showLeave && !voteActive && (
@@ -255,10 +274,10 @@ export default function GameScreen() {
 
       {/* ── Result overlay ──────────────────────────────────────────────────── */}
       <ResultOverlay
-        show={result.show} playerName={result.playerName} correct={result.correct}
+        show={result.show} phase={result.phase} playerName={result.playerName} correct={result.correct}
         answer={result.answer} question={result.question} sampleAnswers={result.sampleAnswers}
         timedOut={result.timedOut} remainingLives={result.remainingLives}
-        isEliminated={result.isEliminated}
+        isEliminated={result.isEliminated} nextName={result.nextName}
       />
     </div>
   );
