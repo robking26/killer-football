@@ -26,6 +26,7 @@ export interface ResultDetail {
   playerName: string;
   correct: boolean;
   answer?: string;
+  question?: string;
   sampleAnswers: string[];
   timedOut?: boolean;
   remainingLives: number;
@@ -119,12 +120,12 @@ export function doBeginTurn(turnIndex: number, round: number) {
     turnIndex: idx,
     round,
     timerStartedAt,
-    timerDuration: 30000,
+    timerDuration: 60000,
     usedPlayerIds: useKillerStore.getState().usedPlayerIds,
   });
 
   if (timerHandle) clearTimeout(timerHandle);
-  timerHandle = setTimeout(() => doHandleResult(activeId, "", false, true, question), 30500);
+  timerHandle = setTimeout(() => doHandleResult(activeId, "", false, true, question), 60500);
 }
 
 // ── HOST: process an answer ────────────────────────────────────────────────────
@@ -169,6 +170,7 @@ export function doHandleResult(
     playerName: player.name,
     correct,
     answer,
+    question: question.description,
     sampleAnswers,
     timedOut,
     remainingLives: player.lives,

@@ -6,6 +6,7 @@ interface Props {
   playerName: string;
   correct: boolean;
   answer?: string;
+  question?: string;
   sampleAnswers?: string[];
   timedOut?: boolean;
   remainingLives?: number;
@@ -17,6 +18,7 @@ export default function ResultOverlay({
   playerName,
   correct,
   answer,
+  question,
   sampleAnswers = [],
   timedOut,
   remainingLives = 0,
@@ -82,35 +84,47 @@ export default function ResultOverlay({
               </p>
             </div>
 
-            {/* Wrong answer details */}
-            {!correct && (
-              <div className="px-6 py-4">
-                {answer && (
-                  <p className="font-body text-sm mb-3" style={{ color: "#4A5568" }}>
-                    Answered:{" "}
-                    <span className="text-white">&ldquo;{answer}&rdquo;</span>
+            {/* Question + answer recap (shown for both correct and wrong) */}
+            <div className="px-6 py-4">
+              {question && (
+                <div className="mb-3">
+                  <p className="font-body text-xs uppercase tracking-widest mb-1" style={{ color: "#4A5568" }}>
+                    Question
                   </p>
-                )}
-                {sampleAnswers.length > 0 && (
-                  <>
-                    <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
-                      Possible answers
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {sampleAnswers.slice(0, 5).map((name) => (
-                        <span
-                          key={name}
-                          className="font-body text-xs px-3 py-1.5 rounded-full"
-                          style={{ background: "#0F1318", border: "1px solid #1E2530", color: "#fff" }}
-                        >
-                          {name}
-                        </span>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+                  <p className="font-body text-sm leading-snug text-white">{question}</p>
+                </div>
+              )}
+
+              {answer ? (
+                <p className="font-body text-sm mb-3" style={{ color: "#4A5568" }}>
+                  Answered:{" "}
+                  <span style={{ color: correct ? "#00D4FF" : "#fff" }}>&ldquo;{answer}&rdquo;</span>
+                </p>
+              ) : timedOut ? (
+                <p className="font-body text-sm mb-3" style={{ color: "#4A5568" }}>
+                  No answer — ran out of time
+                </p>
+              ) : null}
+
+              {!correct && sampleAnswers.length > 0 && (
+                <>
+                  <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>
+                    Possible answers
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {sampleAnswers.slice(0, 5).map((name) => (
+                      <span
+                        key={name}
+                        className="font-body text-xs px-3 py-1.5 rounded-full"
+                        style={{ background: "#0F1318", border: "1px solid #1E2530", color: "#fff" }}
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* Lives remaining visual */}
             {!isEliminated && (

@@ -8,6 +8,7 @@ import PlayerTray from "./PlayerTray";
 import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
 import EightBallCard from "./EightBallCard";
+import CustomKeyboard from "./CustomKeyboard";
 import { useLeaveIntercept, LeaveConfirmDialog, RejoinVoteOverlay } from "./LeaveConfirm";
 
 // Next non-eliminated player after `activeId` in the round-robin (turn order).
@@ -38,6 +39,7 @@ export default function GameScreen() {
   const [showLeave, setShowLeave] = useState(false);
   const [result, setResult] = useState<ResultState>({ show: false, playerName: "", correct: false });
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
+  const [urgent, setUrgent] = useState(false);
 
   useLeaveIntercept(true, () => setShowLeave(true));
 
@@ -46,6 +48,10 @@ export default function GameScreen() {
   const isMyTurn      = store.isMyTurn();
   const nextPlayerId  = nextInOrder(store.turnOrder, store.players, store.activePlayerId);
   const nextPlayer    = store.players.find((p) => p.id === nextPlayerId) ?? null;
+  const myTurnActive  = isMyTurn && store.turnActive && !!myPlayer && !myPlayer.isEliminated;
+
+  // Reset urgency at the start of each turn.
+  useEffect(() => { setUrgent(false); }, [store.timerStartedAt]);
 
   // Vote state
   const voteActive     = useKillerStore((s) => s.voteActive);
@@ -70,7 +76,7 @@ export default function GameScreen() {
   // Typing + autocomplete (filtered against shared used-player ids)
   const handleTyping = useCallback((val: string) => {
     setInputVal(val);
-    setSuggestions(val.length >= 2 ? searchPlayers(val, excludeIds).slice(0, 4) : []);
+    setSuggestions(val.length >= 2 ? searchPlayers(val, excludeIds).slice(0, 6) : []);
     if (val.length > 0) sendTyping();
   }, [excludeIds]);
 
@@ -109,7 +115,7 @@ export default function GameScreen() {
             )}
           </div>
           {store.turnActive && store.timerStartedAt && (
-            <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} />
+            <TimerRing startedAt={store.timerStartedAt} duration={60000} size={64} onUrgentChange={setUrgent} />
           )}
         </div>
         {/* Difficulty strip */}
@@ -154,37 +160,22 @@ export default function GameScreen() {
                 </p>
               </div>
 
-              {/* My turn input */}
-              {isMyTurn && !myPlayer?.isEliminated && (
-                <div className="px-5 pb-5 pt-4 relative">
-                  <p className="font-body text-xs mb-2" style={{ color: "#00D4FF" }}>⚽ Your turn — type a player name</p>
-                  <div className="relative">
-                    <input
-                      className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm"
-                      style={{ background: "#0F1318", border: "1px solid rgba(0,212,255,0.3)" }}
-                      placeholder="Search player name…"
-                      value={inputVal}
-                      onChange={(e) => handleTyping(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && inputVal.trim() && submit(inputVal.trim())}
-                      autoComplete="off" autoCorrect="off" spellCheck={false}
-                    />
-                    <AnimatePresence>
-                      {suggestions.length > 0 && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-                          className="absolute bottom-full left-0 right-0 mb-1 rounded-xl overflow-hidden z-50"
-                          style={{ background: "#1E2530", border: "1px solid #2A3340" }}>
-                          {suggestions.map((s) => (
-                            <button key={s.id}
-                              className="w-full px-4 py-3.5 text-left font-body text-sm text-white border-b last:border-0"
-                              style={{ borderColor: "#2A3340" }}
-                              onPointerDown={() => submit(s.name)}>
-                              {s.name}
-                            </button>
-                          ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+              {/* My turn — display field (the custom keyboard at the bottom drives it) */}
+              {myTurnActive && (
+                <div className="px-5 pb-5 pt-4">
+                  <p className="font-body text-xs mb-2" style={{ color: urgent ? "#FF3B3B" : "#00D4FF" }}>
+                    {urgent ? "⏳ Hurry — type a player name" : "⚽ Your turn — type a player name"}
+                  </p>
+                  <div className="w-full rounded-xl px-4 py-3.5 flex items-center"
+                    style={{
+                      background: "#0F1318", minHeight: 50,
+                      border: `1px solid ${urgent ? "rgba(255,59,59,0.6)" : "rgba(0,212,255,0.3)"}`,
+                      transition: "border-color 0.3s ease",
+                    }}>
+                    {inputVal
+                      ? <span className="font-body text-white text-base">{inputVal}</span>
+                      : <span className="font-body text-base" style={{ color: "#4A5568" }}>Search player name…</span>}
+                    <span className="answer-caret ml-0.5" />
                   </div>
                 </div>
               )}
@@ -220,15 +211,26 @@ export default function GameScreen() {
 
       </div>
 
-      {/* ── Compact player tray — pinned to the bottom, scrolls on its own ───── */}
-      <PlayerTray
-        players={store.players}
-        turnOrder={store.turnOrder}
-        activePlayerId={store.activePlayerId}
-        nextPlayerId={nextPlayerId}
-        myPlayerId={store.myPlayerId}
-        justLostLife={justLostLife}
-      />
+      {/* ── Bottom region — custom keyboard on your turn, player tray otherwise ─ */}
+      {myTurnActive ? (
+        <CustomKeyboard
+          value={inputVal}
+          onChange={handleTyping}
+          suggestions={suggestions}
+          onPick={(name) => submit(name)}
+          onSubmit={() => inputVal.trim() && submit(inputVal.trim())}
+          urgent={urgent}
+        />
+      ) : (
+        <PlayerTray
+          players={store.players}
+          turnOrder={store.turnOrder}
+          activePlayerId={store.activePlayerId}
+          nextPlayerId={nextPlayerId}
+          myPlayerId={store.myPlayerId}
+          justLostLife={justLostLife}
+        />
+      )}
 
       {/* ── Leave confirm ───────────────────────────────────────────────────── */}
       <AnimatePresence>
@@ -254,7 +256,7 @@ export default function GameScreen() {
       {/* ── Result overlay ──────────────────────────────────────────────────── */}
       <ResultOverlay
         show={result.show} playerName={result.playerName} correct={result.correct}
-        answer={result.answer} sampleAnswers={result.sampleAnswers}
+        answer={result.answer} question={result.question} sampleAnswers={result.sampleAnswers}
         timedOut={result.timedOut} remainingLives={result.remainingLives}
         isEliminated={result.isEliminated}
       />

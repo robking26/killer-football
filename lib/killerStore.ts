@@ -128,7 +128,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   activePlayerId: "",
   currentQuestion: null,
   timerStartedAt: null,
-  timerDuration: 30000,
+  timerDuration: 60000,
   turnActive: false,
 
   eightBallAvailable: true,

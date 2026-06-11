@@ -45,7 +45,7 @@ export default function BotDriver({ skill }: { skill: number }) {
       if (scheduledKey.current === key) return; // already scheduled this turn
       scheduledKey.current = key;
 
-      const delay = 1400 + Math.random() * 2600; // think for 1.4–4.0s
+      const delay = 10000 + Math.random() * 10000; // think for 10–20s (realistic)
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => answer(botId, key), delay);
     };
