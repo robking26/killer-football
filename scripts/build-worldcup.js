@@ -1,8 +1,3 @@
-// build-worldcup.js — transforms the open MIT "World Cup Database"
-// (jfjelstul/worldcup, data-csv/*.csv) into public/data/worldcup.json.
-// Source CSVs: players, squads, goals, bookings, award_winners, tournaments.
-// Men's World Cup 1930-2022. Run: node scripts/build-worldcup.js (CSVs in cwd).
-
 const fs = require("fs");
 
 // quote-aware CSV parser → array of row objects
@@ -42,7 +37,13 @@ tournaments.forEach(t => { tour[t.tournament_id] = { year: +t.year, winner: t.wi
 
 // goals per player (exclude own goals)
 const goalCount = {};
-goals.forEach(g => { if (g.own_goal !== "1") goalCount[g.player_id] = (goalCount[g.player_id] || 0) + 1; });
+const goalsByYear = {};
+goals.forEach(g => {
+  if (g.own_goal === "1") return;
+  goalCount[g.player_id] = (goalCount[g.player_id] || 0) + 1;
+  const y = (g.tournament_id||"").replace("WC-","");
+  (goalsByYear[g.player_id] = goalsByYear[g.player_id] || {})[y] = ((goalsByYear[g.player_id]||{})[y] || 0) + 1;
+});
 
 // cards per player
 const yellow = {}, red = {};
@@ -75,6 +76,14 @@ function flagPos(p) {
   return null;
 }
 
+const CONT = {
+  Europe: new Set(["England","France","Germany","West Germany","Spain","Italy","Netherlands","Portugal","Belgium","Sweden","Denmark","Norway","Switzerland","Austria","Poland","Croatia","Serbia","Yugoslavia","Soviet Union","Russia","Ukraine","Czech Republic","Czechoslovakia","Slovakia","Republic of Ireland","Northern Ireland","Wales","Scotland","Greece","Turkey","Hungary","Romania","Bulgaria","Iceland","Slovenia","Bosnia and Herzegovina","East Germany"]),
+  "South America": new Set(["Brazil","Argentina","Uruguay","Colombia","Chile","Peru","Ecuador","Paraguay","Bolivia","Venezuela"]),
+  Africa: new Set(["Nigeria","Ghana","Senegal","Cameroon","Morocco","Egypt","Algeria","Tunisia","Ivory Coast","South Africa","Zaire","Togo","Angola","DR Congo"]),
+  "North & Central America": new Set(["United States","Mexico","Canada","Costa Rica","Honduras","Jamaica","El Salvador","Trinidad and Tobago","Panama","Haiti","Cuba"]),
+  Asia: new Set(["Japan","South Korea","Korea Republic","Saudi Arabia","Iran","Australia","Qatar","China","North Korea","Korea DPR","Iraq","United Arab Emirates","Kuwait"]),
+};
+function continentOf(c){ for (const [k,set] of Object.entries(CONT)) if (set.has(c)) return k; return "Other"; }
 const out = [];
 for (const p of players) {
   if (p.female === "1") continue;            // men's World Cup
@@ -103,6 +112,8 @@ for (const p of players) {
     wcTitles: titles,
     isChampion: titles.length > 0,
     goldenBoots: (boots[p.player_id] || []).filter(Boolean),
+    scoredAt: Object.keys(goalsByYear[p.player_id] || {}).map(Number).sort((a,b)=>a-b),
+    continent: continentOf(country),
     birthYear: p.birth_date ? +p.birth_date.slice(0, 4) : null,
   });
 }

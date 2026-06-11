@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useKillerStore } from "@/lib/killerStore";
 import { isConfigured } from "@/lib/realtime";
 import { loadPlayers } from "@/lib/players";
+import { setVariant } from "@/lib/gameVariant";
 import { doStartGame, doOrderRevealDone, doPlayAgain } from "@/lib/gameLogic";
 
 import LobbyScreen  from "./components/LobbyScreen";
@@ -14,6 +15,7 @@ export default function KillerPage() {
   const [dbReady, setDbReady] = useState(false);
 
   useEffect(() => {
+    setVariant("pl");
     useKillerStore.getState().setPusherConfigured(isConfigured());
     loadPlayers()
       .then((ps) => { console.log("[DB]", ps.length, "players"); setDbReady(true); })

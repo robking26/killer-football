@@ -189,6 +189,25 @@ body::before {
   animation: nameShimmer 3.2s linear infinite;
 }
 
+/* ── World Cup variant theme (original, tournament-inspired) ─────────────────── */
+.theme-wc {
+  --brand:     #00C176;   /* pitch green */
+  --brand-2:   #2D6CFF;   /* electric blue */
+  --brand-dim: #0A9E63;
+  --brand-ink: #04140C;
+}
+@keyframes wcSweep { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+.wc-hero {
+  background: linear-gradient(100deg, #E63946 0%, #FFC93C 28%, #00C176 55%, #2D6CFF 82%, #E63946 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: wcSweep 7s linear infinite;
+}
+.wc-bar {
+  background: linear-gradient(90deg, #E63946, #FFC93C 33%, #00C176 66%, #2D6CFF);
+}
+
 /* Timer ring */
 @keyframes timerPulse {
   0%, 100% { opacity: 1; }

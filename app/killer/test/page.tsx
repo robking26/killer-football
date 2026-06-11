@@ -168,6 +168,12 @@ export default function KillerTestPage() {
             👑 Preview winner screen
           </button>
 
+          <a href="/killer/wc-test"
+            className="btn-press block text-center py-3.5 rounded-2xl font-display font-black text-lg uppercase tracking-wide"
+            style={{ background: "linear-gradient(135deg, #00C176, #2D6CFF)", color: "#04140C" }}>
+            🌍 World Cup mode
+          </a>
+
           <p className="font-body text-xs text-center" style={{ color: "#4A5568" }}>
             Tip: in <b>Play</b> mode you answer on your turn; in <b>Spectate</b> mode you just watch
             the AI play. If you get knocked out, you keep spectating until a winner is crowned.

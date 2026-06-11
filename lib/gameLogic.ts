@@ -3,6 +3,8 @@
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
 import { useKillerStore, KillerPlayer } from "./killerStore";
 import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
+import { generateWorldCupQuestion } from "./worldCupQuestions";
+import { getVariant } from "./gameVariant";
 import { findPlayerByName } from "./players";
 import { EVENTS } from "./pusherClient";
 import { send, getChannel } from "./realtime";
@@ -94,7 +96,7 @@ export function doBeginTurn(turnIndex: number, round: number) {
 
   let question: ReturnType<typeof generateQuestion>;
   try {
-    question = generateQuestion(round);
+    question = getVariant() === "wc" ? generateWorldCupQuestion(round) : generateQuestion(round);
   } catch (e) {
     console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
     question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
