@@ -267,7 +267,7 @@ export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions
                 fontSize:13, fontWeight:800, letterSpacing:"0.03em",
                 cursor:"pointer",
                 boxShadow: hasInput
-                  ? pressed==="go" ? "none" : "0 1px 0 rgba(0,0,0,0.4),0 3px 12px rgba(0,232,118,0.25)"
+                  ? pressed==="go" ? "none" : "0 1px 0 rgba(0,0,0,0.4),0 3px 12px rgba(0,212,255,0.25)"
                   : "0 1px 0 rgba(0,0,0,0.5)",
                 transform: pressed==="go" ? "scale(0.92) translateY(1px)" : "none",
                 transition:"background 0.05s,transform 0.05s",
