@@ -124,6 +124,26 @@ export function findPlayerByName(name: string): Player | undefined {
     ?? _db.find((p) => normalise(p.name).split(" ").pop() === n);
 }
 
+// A real, plausible-but-wrong guess for the bots: a genuine player who shares a
+// nationality (and ideally position) with a correct answer, but isn't one of
+// them — so it reads as a near-miss rather than gibberish.
+export function closeDecoy(answers: Player[], exclude: Set<string>): string | null {
+  const pool: Player[] = getVariant() === "wc" ? (getWCDb() as unknown as Player[]) : getDb();
+  if (!pool.length) return null;
+  const blocked = new Set(exclude);
+  for (const a of answers) blocked.add(a.id);
+
+  for (let t = 0; t < 6 && answers.length; t++) {
+    const a = answers[Math.floor(Math.random() * answers.length)];
+    // Same nation + same position is closest; fall back to same nation.
+    let near = pool.filter((p) => !blocked.has(p.id) && p.nationality === a.nationality && p.position === a.position);
+    if (!near.length) near = pool.filter((p) => !blocked.has(p.id) && p.nationality === a.nationality);
+    if (near.length) return near[Math.floor(Math.random() * near.length)].name;
+  }
+  const rest = pool.filter((p) => !blocked.has(p.id));
+  return rest.length ? rest[Math.floor(Math.random() * rest.length)].name : null;
+}
+
 // Continent helpers
 const EUROPEAN_NATIONALITIES = new Set([
   "English","Welsh","Scottish","Northern Irish","Irish","French","Spanish",

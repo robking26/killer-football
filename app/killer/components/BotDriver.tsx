@@ -7,6 +7,7 @@
 import { useEffect, useRef } from "react";
 import { useKillerStore } from "@/lib/killerStore";
 import { doHandleResult, doResolveKiller } from "@/lib/gameLogic";
+import { closeDecoy } from "@/lib/players";
 import { isBot } from "@/lib/testMode";
 
 export default function BotDriver({ skill }: { skill: number }) {
@@ -30,8 +31,10 @@ export default function BotDriver({ skill }: { skill: number }) {
         const choice = available[Math.floor(Math.random() * available.length)];
         doHandleResult(botId, choice.name, true);
       } else {
-        // A guess that isn't a valid answer — costs the bot a life.
-        doHandleResult(botId, `guess-${Math.random().toString(36).slice(2, 6)}`, false);
+        // A real, plausible near-miss (same nation/position as a correct answer)
+        // rather than gibberish — still wrong, so it costs the bot a life.
+        const decoy = closeDecoy(s.currentQuestion?.answers ?? [], used);
+        doHandleResult(botId, decoy ?? `guess-${Math.random().toString(36).slice(2, 6)}`, false);
       }
     };
 

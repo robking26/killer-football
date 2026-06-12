@@ -30,8 +30,8 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
 
   // Local setup
   const [names, setNames] = useState<string[]>(["", ""]);
-  // Bots setup
-  const [botName, setBotName] = useState("You");
+  // Bots setup — empty so "You" is a true placeholder (blank falls back to "You").
+  const [botName, setBotName] = useState("");
   const [botCount, setBotCount] = useState(3);
   // Shared by local + bots; for bots it also sets the AI skill.
   const [difficulty, setDifficulty] = useState<Difficulty>("decent");
