@@ -96,16 +96,20 @@ export default function FeedbackPage() {
               className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
 
             <button type="button" onClick={() => setConsent((c) => !c)}
-              className="flex items-start gap-3 mt-3 text-left w-full" style={{ opacity: email.trim() ? 1 : 0.5 }}>
+              className="btn-press flex items-center gap-3 mt-3 text-left w-full rounded-xl px-4 py-3.5"
+              style={{
+                background: consent ? "rgba(var(--accent-rgb),0.14)" : "var(--card-2)",
+                border: consent ? "2px solid var(--accent)" : "2px solid var(--line)",
+              }}>
               <span className="flex-shrink-0 flex items-center justify-center rounded-md" style={{
-                width: 22, height: 22, marginTop: 1,
-                background: consent ? "var(--accent)" : "var(--card-2)",
-                border: consent ? "1px solid var(--accent)" : "1px solid var(--line)",
-                color: "#08121f", fontSize: 14, fontWeight: 900 }}>
+                width: 28, height: 28,
+                background: consent ? "var(--accent)" : "transparent",
+                border: consent ? "2px solid var(--accent)" : "2px solid var(--text2)",
+                color: "#08121f", fontSize: 18, fontWeight: 900, lineHeight: 1 }}>
                 {consent ? "✓" : ""}
               </span>
-              <span className="font-body text-xs" style={{ color: "var(--text2)", lineHeight: 1.5 }}>
-                It&apos;s OK to email me occasional updates about Killer (new features, competitions). No spam, and you can opt out any time.
+              <span className="font-body text-xs" style={{ color: consent ? "var(--text)" : "var(--text2)", lineHeight: 1.45 }}>
+                It&apos;s OK to email me occasional updates about Killer (new features, competitions). No spam, opt out any time.
               </span>
             </button>
 

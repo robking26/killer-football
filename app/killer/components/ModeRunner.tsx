@@ -110,7 +110,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
           <div className="flex flex-col gap-5">
             <div>
               <h2 className="font-display font-black text-3xl uppercase text-white leading-none">Local game</h2>
-              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>Pass-and-play on one phone. Hand it round each turn.</p>
+              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>Up to 8 players on 1 device. Hand it round each turn.</p>
             </div>
 
             <Field label="Players">

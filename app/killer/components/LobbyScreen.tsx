@@ -133,7 +133,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   // ── CHOOSE — consistent with the Local / Vs bots setup pages ─────────────────
   if (store.phase !== "lobby" && mode === "choose") {
     return (
-      <Setup onHome={goHome} title="Network game" sub="Up to 8 players, each on their own phone. Host a room or join with a 4-letter code.">
+      <Setup onHome={goHome} title="Network game" sub="Up to 8 players, up to 8 devices. Host a room or join with a 4-letter code.">
         {!store.pusherConfigured && (
           <div className="rounded-2xl p-4" style={{ background: "rgba(255,184,0,0.08)", border: "1px solid rgba(255,184,0,0.25)" }}>
             <p className="text-center font-body text-sm" style={{ color: "#FFB800" }}>⚠️ Pusher not configured — add env vars to Vercel</p>

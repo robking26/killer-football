@@ -63,9 +63,9 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
         <div className="flex flex-col gap-3">
           <ExampleQuestions variant={variant} />
 
-          <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => router.push(`${base}/local`)} />
           <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => router.push(`${base}/bots`)} />
-          <ModeButton title="Network game" sub="Up to 8 players, own phones" emoji="🌐"
+          <ModeButton title="Local game" sub="Up to 8 players, 1 device" emoji="📱" onClick={() => router.push(`${base}/local`)} />
+          <ModeButton title="Network game" sub="Up to 8 players, up to 8 devices" emoji="🌐"
             onClick={() => router.push(`${base}/network`)} />
 
           <a href={`/howtoplay?from=${fromTag}`}
@@ -210,7 +210,7 @@ function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void
         </div>
         <div className="relative flex-1 flex items-center justify-center gap-1.5 font-display font-black uppercase"
           style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "#06140c" : "var(--text3)" }}>
-          WC <span style={{ fontSize: 15 }}>🌍🏆</span>
+<span style={{ fontSize: 15 }}>🌍🏆</span> WC
         </div>
       </button>
     </div>
