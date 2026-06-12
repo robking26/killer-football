@@ -9,6 +9,7 @@ import { useKillerStore, KillerPlayer } from "./killerStore";
 import { resetQuestionHistory } from "./killerQuestions";
 import { resetWorldCupHistory } from "./worldCupQuestions";
 import { getVariant } from "./gameVariant";
+import { doBeginTurn } from "./gameLogic";
 
 function randInt<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
 
@@ -124,9 +125,14 @@ export function startTestGame(cfg: TestConfig, killerArmRound?: number): void {
 }
 
 /**
- * Quick-test shortcut: a you-vs-bots game with the Killer Question armed almost
- * immediately (round 2), so it can be exercised without playing several rounds.
+ * Quick-test shortcut: drop straight into a you-vs-bots game with the Killer
+ * Question being introduced immediately — no draw, no warm-up rounds. The human
+ * is placed first in the order so they're the one offered it right away.
  */
 export function startKillerTest(humanName = "You"): void {
-  startTestGame({ humanName, botCount: 3, skill: 0.65 }, 2);
+  startTestGame({ humanName, botCount: 3, skill: 0.65 }, 1); // arm at round 1
+  const s = useKillerStore.getState();
+  const order = [s.myPlayerId, ...s.turnOrder.filter((id) => id !== s.myPlayerId)];
+  useKillerStore.setState({ phase: "playing", turnOrder: order });
+  doBeginTurn(0, 1); // offers the Killer immediately (round 1 ≥ armRound 1 → intro)
 }
