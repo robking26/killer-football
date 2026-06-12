@@ -20,12 +20,12 @@ import BotDriver from "./BotDriver";
 import ExampleQuestions from "./ExampleQuestions";
 
 const SKILLS = [
-  { label: "Rookie", value: 0.4 },
-  { label: "Decent", value: 0.65 },
-  { label: "Pro", value: 0.85 },
+  { label: "Rookie", value: 0.4, hint: "Forgiving" },
+  { label: "Decent", value: 0.65, hint: "Balanced" },
+  { label: "Pro", value: 0.85, hint: "Ruthless" },
 ];
 
-type Screen = "home" | "local" | "bots";
+type Screen = "home" | "local" | "bots" | "network";
 type Mode = "local" | "bots" | null;
 
 export default function GameEntry({ initialVariant }: { initialVariant: GameVariant }) {
@@ -139,20 +139,20 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
 
             <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary />
             <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} />
-            <ModeButton title="Network game" sub="Host or join a room" emoji="🌐"
-              onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")} />
+            <ModeButton title="Network game" sub="Host or join a room" emoji="🌐" onClick={() => setScreen("network")} />
+
+            <a href="/killer/how-to-play"
+              className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
+              style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
+              How to play
+            </a>
 
             <VariantToggle isWC={isWC} onToggle={switchVariant} />
             <p className="text-center font-body" style={{ color: "var(--text2)", fontSize: 11, marginTop: 8 }}>
               Tap to switch competition
             </p>
 
-            <div className="flex flex-col items-center gap-3 mt-4">
-              <a href="/killer/how-to-play"
-                className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm"
-                style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
-                How to play
-              </a>
+            <div className="flex justify-center mt-3">
               <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
                 className="flex items-center gap-1.5 rounded-full font-body"
                 style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600 }}>
@@ -194,25 +194,70 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             <Back onClick={() => setScreen("home")} />
             <div>
               <h2 className="font-display font-black text-3xl uppercase text-white leading-none">Vs bots</h2>
-              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>You against AI players.</p>
+              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>You against the AI. Last one standing wins.</p>
             </div>
+
             <Field label="Your name">
-              <input value={botName} onChange={(e) => setBotName(e.target.value)} className="w-full rounded-xl px-4 py-3 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} placeholder="You" maxLength={16} />
+              <input value={botName} onChange={(e) => setBotName(e.target.value)} className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} placeholder="You" maxLength={16} />
             </Field>
-            <Field label={`AI players: ${botCount}`}>
-              <input type="range" min={1} max={7} value={botCount} onChange={(e) => setBotCount(Number(e.target.value))} className="w-full" style={{ accentColor: "var(--accent)" }} />
-            </Field>
-            <Field label="AI skill">
-              <div className="flex gap-2">
-                {SKILLS.map((s) => (
-                  <button key={s.label} onClick={() => setSkill(s.value)} className="flex-1 py-3 rounded-xl font-body text-sm btn-press"
-                    style={{ background: skill === s.value ? "rgba(var(--accent-rgb),0.14)" : "var(--card-2)", border: skill === s.value ? "1px solid rgba(var(--accent-rgb),0.5)" : "1px solid var(--line)", color: skill === s.value ? "var(--accent)" : "#fff" }}>
-                    {s.label}
-                  </button>
-                ))}
+
+            <Field label="AI opponents">
+              <div className="flex items-center gap-3">
+                <Stepper value={botCount} min={1} max={7} onChange={setBotCount} />
+                <p className="font-body text-sm" style={{ color: "var(--text2)" }}>
+                  {botCount + 1} players in total
+                </p>
               </div>
             </Field>
+
+            <Field label="AI difficulty">
+              <div className="flex gap-2">
+                {SKILLS.map((s) => {
+                  const on = skill === s.value;
+                  return (
+                    <button key={s.label} onClick={() => setSkill(s.value)} className="flex-1 py-3 rounded-xl font-body btn-press flex flex-col items-center gap-0.5"
+                      style={{ background: on ? "rgba(var(--accent-rgb),0.14)" : "var(--card-2)", border: on ? "1px solid rgba(var(--accent-rgb),0.5)" : "1px solid var(--line)" }}>
+                      <span className="font-display font-black text-sm uppercase" style={{ color: on ? "var(--accent)" : "#fff" }}>{s.label}</span>
+                      <span className="font-body text-[10px]" style={{ color: on ? "var(--accent)" : "var(--text2)", opacity: on ? 0.85 : 1 }}>{s.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+
             <StartButton disabled={!dbReady} onClick={startBots} ready={dbReady} style={accentBtn} label="Kick off ⚽" />
+          </div>
+        )}
+
+        {screen === "network" && (
+          <div className="flex flex-col gap-5">
+            <Back onClick={() => setScreen("home")} />
+            <div>
+              <h2 className="font-display font-black text-3xl uppercase text-white leading-none">Network game</h2>
+              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>Everyone plays on their own phone. Host a room or join with a 4-letter code.</p>
+            </div>
+
+            <button onClick={() => router.push(isWC ? "/killer?mode=wc&start=create" : "/killer?start=create")}
+              className="btn-press w-full rounded-2xl" style={{ ...accentBtn }}>
+              <span className="flex items-center gap-4 text-left px-5 py-4 w-full">
+                <span style={{ fontSize: 27 }}>🏟️</span>
+                <span className="block">
+                  <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: "#08121f" }}>Create room</span>
+                  <span className="font-body text-xs mt-1 block" style={{ color: "rgba(8,18,31,0.72)" }}>Host — friends join you</span>
+                </span>
+              </span>
+            </button>
+
+            <button onClick={() => router.push(isWC ? "/killer?mode=wc&start=join" : "/killer?start=join")}
+              className="btn-press w-full rounded-2xl" style={{ background: "var(--card)", border: "1px solid var(--line)" }}>
+              <span className="flex items-center gap-4 text-left px-5 py-4 w-full">
+                <span style={{ fontSize: 27 }}>🔑</span>
+                <span className="block">
+                  <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: "#fff" }}>Join room</span>
+                  <span className="font-body text-xs mt-1 block" style={{ color: "var(--text2)" }}>Enter a 4-letter code</span>
+                </span>
+              </span>
+            </button>
           </div>
         )}
       </div>
@@ -323,6 +368,24 @@ function StartButton({ disabled, onClick, ready, style, label }: { disabled: boo
 
 function Back({ onClick }: { onClick: () => void }) {
   return <button onClick={onClick} className="font-body text-sm self-start" style={{ color: "var(--text2)" }}>← Back</button>;
+}
+
+// Big tappable −/+ stepper for picking a count.
+function Stepper({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (n: number) => void }) {
+  const btn = (label: string, to: number, disabled: boolean) => (
+    <button onClick={() => !disabled && onChange(to)} disabled={disabled}
+      className="btn-press w-11 h-11 rounded-xl flex items-center justify-center font-display font-black text-2xl"
+      style={{ background: "var(--card-2)", border: "1px solid var(--line)", color: disabled ? "var(--text3)" : "var(--accent)", opacity: disabled ? 0.5 : 1 }}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="flex items-center gap-3">
+      {btn("−", value - 1, value <= min)}
+      <span className="font-display font-black text-2xl text-white w-7 text-center tabular-nums">{value}</span>
+      {btn("+", value + 1, value >= max)}
+    </div>
+  );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

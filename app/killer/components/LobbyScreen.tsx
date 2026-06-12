@@ -1,5 +1,6 @@
 "use client";
 import { useState, useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore, KillerPlayer } from "@/lib/killerStore";
 import { connectRoom, send, isConfigured } from "@/lib/realtime";
@@ -25,6 +26,7 @@ function generatePlayerId(): string {
 }
 
 export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
+  const router = useRouter();
   const store = useKillerStore();
   const isWC = variant === "wc";
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
@@ -34,13 +36,30 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [fromLink, setFromLink] = useState(false);
+  // Reached straight from the homepage's Network screen (?start=create|join):
+  // the create/join form's Back returns to that homepage rather than the
+  // in-page chooser, keeping the entry flow consistent across modes.
+  const [fromEntry, setFromEntry] = useState(false);
+  const goBack = useCallback(() => {
+    if (fromEntry) router.back();
+    else setMode("choose");
+  }, [fromEntry, router]);
 
   // Deep link: /killer?room=CODE enters the lobby automatically. If we remember
   // the player's name from a previous game they join with zero taps; otherwise
   // they get a streamlined "enter your name → Join CODE" screen.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const room = new URLSearchParams(window.location.search).get("room");
+    const params = new URLSearchParams(window.location.search);
+
+    // Coming from the homepage Network screen: open the chosen form directly.
+    const start = params.get("start");
+    if ((start === "create" || start === "join") && store.phase !== "lobby") {
+      setMode(start);
+      setFromEntry(true);
+    }
+
+    const room = params.get("room");
     if (!room || store.phase === "lobby") return;
     const code = room.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
     if (code.length !== 4) return;
@@ -182,7 +201,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
       <div className="flex flex-col items-center justify-center h-full px-6">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
           {!fromLink && (
-            <button className="mb-6 font-body text-sm" style={{ color: "var(--text2)" }} onClick={() => setMode("choose")}>
+            <button className="mb-6 font-body text-sm" style={{ color: "var(--text2)" }} onClick={goBack}>
               ← Back
             </button>
           )}
@@ -269,7 +288,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
-          <button className="mb-6 font-body text-sm" style={{ color: "var(--text2)" }} onClick={() => setMode("choose")}>
+          <button className="mb-6 font-body text-sm" style={{ color: "var(--text2)" }} onClick={goBack}>
             ← Back
           </button>
           <h2 className="font-display font-black text-4xl uppercase mb-8 text-white">Create Room</h2>
