@@ -18,6 +18,7 @@ import GameScreen from "./GameScreen";
 import WinnerScreen from "./WinnerScreen";
 import BotDriver from "./BotDriver";
 import ExampleQuestions from "./ExampleQuestions";
+import HoloShimmer from "./HoloShimmer";
 
 const SKILLS = [
   { label: "Rookie", value: 0.4 },
@@ -136,9 +137,9 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
           <div className="flex flex-col gap-3">
             <ExampleQuestions variant={variant} />
 
-            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary foil={isWC} />
-            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} foil={isWC} />
-            <ModeButton title="Network game" sub="Host or join a room" emoji="🌐" foil={isWC}
+            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary holo={isWC} />
+            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} holo={isWC} />
+            <ModeButton title="Network game" sub="Host or join a room" emoji="🌐" holo={isWC}
               onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")} />
 
             <VariantToggle isWC={isWC} onToggle={switchVariant} />
@@ -250,6 +251,8 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
                 }
               }}
             >
+              {/* holographic glitter backdrop (World Cup celebration) */}
+              {toWC && <HoloShimmer density="lg" opacity={0.5} />}
               {/* spinning rays */}
               <motion.div animate={{ rotate: 360 }} transition={{ duration: 9, ease: "linear", repeat: Infinity }}
                 style={{ position: "absolute", width: "200vw", height: "200vw", borderRadius: "50%",
@@ -289,21 +292,25 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   );
 }
 
-function ModeButton({ title, sub, emoji, onClick, primary, disabled, foil }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean; foil?: boolean }) {
+function ModeButton({ title, sub, emoji, onClick, primary, disabled, holo }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean; holo?: boolean }) {
+  // World Cup buttons are holographic-sticker style; Prem keeps the accent fill.
+  const usePrimary = primary && !holo;
   return (
     <button onClick={disabled ? undefined : onClick} disabled={disabled}
-      className={`btn-press w-full rounded-2xl ${foil ? "foil holo" : ""}`}
+      className="btn-press w-full rounded-2xl"
       style={{
-        background: primary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
-        border: primary ? "none" : "1px solid var(--line)",
+        position: "relative", overflow: "hidden",
+        background: usePrimary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
+        border: usePrimary ? "none" : holo ? "1px solid rgba(255,255,255,0.16)" : "1px solid var(--line)",
         opacity: disabled ? 0.5 : 1,
+        boxShadow: holo ? "0 6px 24px rgba(0,0,0,0.45)" : undefined,
       }}>
-      {/* content sits above the foil/holo overlays */}
+      {holo && <HoloShimmer density="sm" opacity={primary ? 0.75 : 0.55} />}
       <span className="flex items-center gap-4 text-left px-5 py-4 w-full" style={{ position: "relative", zIndex: 3 }}>
-        <span style={{ fontSize: 26 }}>{emoji}</span>
+        <span style={{ fontSize: 26, filter: holo ? "drop-shadow(0 1px 4px rgba(0,0,0,0.6))" : undefined }}>{emoji}</span>
         <span className="block">
-          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: primary ? "#06140C" : "#fff" }}>{title}</span>
-          <span className="font-body text-xs mt-1 block" style={{ color: primary ? "rgba(6,20,12,0.78)" : "var(--text2)" }}>{sub}</span>
+          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: usePrimary ? "#06140C" : "#fff", textShadow: holo ? "0 1px 6px rgba(0,0,0,0.55)" : undefined }}>{title}</span>
+          <span className="font-body text-xs mt-1 block" style={{ color: usePrimary ? "rgba(6,20,12,0.78)" : holo ? "rgba(255,255,255,0.82)" : "var(--text2)" }}>{sub}</span>
         </span>
       </span>
     </button>
