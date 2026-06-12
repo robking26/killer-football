@@ -111,7 +111,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
         background: isWC
           ? "radial-gradient(700px circle at 88% 6%, rgba(45,108,255,0.16), transparent 60%), radial-gradient(560px circle at 4% 96%, rgba(0,193,118,0.14), transparent 60%)"
-          : "radial-gradient(680px circle at 86% 4%, rgba(255,45,120,0.18), transparent 58%), radial-gradient(620px circle at 4% 98%, rgba(4,245,255,0.12), transparent 60%)" }} />
+          : "radial-gradient(680px circle at 86% 4%, rgba(4,245,255,0.16), transparent 58%), radial-gradient(620px circle at 4% 98%, rgba(0,255,133,0.12), transparent 60%)" }} />
 
       <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-6 relative">
 
@@ -142,20 +142,10 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
               onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")}
             />
 
-            {isWC ? (
-              <button onClick={switchVariant}
-                className="btn-press block w-full text-center py-3 mt-3 rounded-2xl font-body font-semibold text-sm"
-                style={{ background: "var(--card)", border: "1px solid var(--line)", color: "#fff" }}>
-                ← Premier League
-              </button>
-            ) : (
-              // Quietly tucked away — discover World Cup mode.
-              <button onClick={switchVariant}
-                className="btn-press mx-auto mt-5 flex items-center gap-1.5 font-body"
-                style={{ color: "var(--text3)", fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", opacity: 0.75 }}>
-                <span style={{ fontSize: 13 }}>🌍</span> World Cup mode →
-              </button>
-            )}
+            <VariantToggle isWC={isWC} onToggle={switchVariant} />
+            <p className="text-center font-body" style={{ color: "var(--text3)", fontSize: 11, marginTop: 8 }}>
+              Tap to switch competition
+            </p>
           </div>
         )}
 
@@ -221,7 +211,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
           const ray = toWC ? "#2EE6A6" : "#04F5FF";
           const cols = toWC
             ? ["#00C176", "#2D6CFF", "#FFC93C", "#E63946", "#ffffff"]
-            : ["#04F5FF", "#00FF85", "#FF2D78", "#B14BFF", "#ffffff"];
+            : ["#04F5FF", "#00FF85", "#2D9CFF", "#9DF7FF", "#ffffff"];
           return (
             <motion.div
               key="curtain"
@@ -229,7 +219,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
               style={{ zIndex: 100, overflow: "hidden",
                 background: toWC
                   ? "radial-gradient(130% 100% at 50% 35%, #16315F 0%, #0A1A3A 55%, #050D22 100%)"
-                  : "radial-gradient(130% 100% at 50% 35%, #3A0E5E 0%, #1B0635 55%, #0E021F 100%)" }}
+                  : "radial-gradient(130% 100% at 50% 35%, #133058 0%, #0A1020 55%, #060B16 100%)" }}
               initial={{ y: "100%" }}
               animate={{ y: curtain.phase === "cover" ? "0%" : "-110%" }}
               transition={{ duration: curtain.phase === "cover" ? 0.55 : 0.62,
@@ -324,6 +314,38 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     <div>
       <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>{label}</p>
       {children}
+    </div>
+  );
+}
+
+// Creative competition toggle — a sliding knob (ball ⚽ ↔ globe 🌍) that flips
+// between Prem and World Cup, triggering the dramatic switch transition.
+function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void }) {
+  return (
+    <div className="flex justify-center mt-6">
+      <button onClick={onToggle} aria-label="Switch competition"
+        className="btn-press relative flex items-stretch rounded-full"
+        style={{ width: 248, height: 52, background: "var(--card-2)", border: "1px solid var(--line)" }}>
+        {/* sliding knob */}
+        <motion.div
+          initial={false}
+          animate={{ left: isWC ? 124 : 4 }}
+          transition={{ type: "spring", stiffness: 480, damping: 30 }}
+          style={{
+            position: "absolute", top: 4, width: 120, height: 42, borderRadius: 999,
+            background: isWC ? "linear-gradient(135deg,#00C176,#2D6CFF)" : "linear-gradient(135deg,#04F5FF,#00FF85)",
+            boxShadow: isWC ? "0 5px 20px rgba(45,108,255,0.45)" : "0 5px 20px rgba(4,245,255,0.4)",
+          }}
+        />
+        <div className="relative flex-1 flex items-center justify-center gap-1.5 font-display font-black uppercase"
+          style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "var(--text3)" : "#06140c" }}>
+          <span style={{ fontSize: 15 }}>⚽</span> Prem
+        </div>
+        <div className="relative flex-1 flex items-center justify-center gap-1.5 font-display font-black uppercase"
+          style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "#06140c" : "var(--text3)" }}>
+          World <span style={{ fontSize: 15 }}>🌍</span>
+        </div>
+      </button>
     </div>
   );
 }

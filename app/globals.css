@@ -7,28 +7,28 @@
 /* Palette tokens used by the ported keyboard + example-question card */
 :root {
   --brand:     #04F5FF;
-  --brand-2:   #FF2D78;
+  --brand-2:   #00FF85;
   --brand-dim: #00C8D8;
-  --brand-ink: #0A0018;
-  --bg:        #1B0635;
-  --bg2:       #1A0A30;
-  --surface:   #241043;
-  --surface2:  #2C1551;
-  --surface3:  #371D63;
-  --border:    #3A1F63;
-  --border2:   #4A2C7A;
+  --brand-ink: #04140C;
+  --bg:        #0A1020;
+  --bg2:       #10182A;
+  --surface:   #141B30;
+  --surface2:  #1A2238;
+  --surface3:  #232C46;
+  --border:    #283354;
+  --border2:   #34406A;
   --text:      #FFFFFF;
-  --text2:     #B7A6D6;
-  --text3:     #6E558F;
+  --text2:     #9BA3B8;
+  --text3:     #5A6B82;
 
-  /* Themeable in-game accent + surfaces (default = Premier-League purple) */
+  /* Themeable in-game accent + surfaces (default = Premier-League cyan/green) */
   --accent:     #04F5FF;
-  --accent-2:   #FF2D78;
+  --accent-2:   #00FF85;
   --accent-rgb: 4,245,255;
-  --app-bg:     #1B0635;
-  --card:       #2A1150;
-  --card-2:     #210C42;
-  --line:       #3C1E66;
+  --app-bg:     #0A1020;
+  --card:       #141B30;
+  --card-2:     #0F1525;
+  --line:       #233052;
 }
 
 /* World Cup theme — green/blue accents on a deep-blue field */
@@ -224,7 +224,7 @@ body::before {
 /* ── Variant hero title gradients (original; evoke each competition's palette) ── */
 @keyframes wcSweep { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
 .pl-hero {
-  background: linear-gradient(100deg, #04F5FF 0%, #00FF85 28%, #FF2D78 58%, #B14BFF 86%, #04F5FF 100%);
+  background: linear-gradient(100deg, #04F5FF 0%, #00FF85 32%, #00E6C4 56%, #2D9CFF 84%, #04F5FF 100%);
   background-size: 220% auto;
   -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent; color: transparent;
