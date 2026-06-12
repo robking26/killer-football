@@ -16,8 +16,8 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   const router = useRouter();
   const [variant, setVariantState] = useState<GameVariant>(initialVariant);
   const isWC = variant === "wc";
-  const base = isWC ? "/killer/wc-test" : "/killer/test";
-  const fromTag = isWC ? "wc-test" : "test";
+  const base = isWC ? "/worldcup" : "/prem";
+  const fromTag = isWC ? "worldcup" : "prem";
   const shellRef = useRef<HTMLDivElement>(null);
 
   // Curtain transition when switching between the Prem & World Cup homepages.
@@ -66,9 +66,9 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
           <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => router.push(`${base}/local`)} />
           <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => router.push(`${base}/bots`)} />
           <ModeButton title="Network game" sub="Host or join a room" emoji="🌐"
-            onClick={() => router.push(isWC ? "/killer?mode=wc&from=wc-test" : "/killer?from=test")} />
+            onClick={() => router.push(`${base}/network`)} />
 
-          <a href={`/killer/how-to-play?from=${fromTag}`}
+          <a href={`/howtoplay?from=${fromTag}`}
             className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
             style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
             How to play
@@ -113,7 +113,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
                 if (curtain.phase === "cover") {
                   setVariantState(curtain.to);
                   shellRef.current?.scrollTo({ top: 0 }); // land on the new homepage at the top
-                  try { window.history.replaceState(null, "", toWC ? "/killer/wc-test" : "/"); } catch {}
+                  try { window.history.replaceState(null, "", toWC ? "/worldcup" : "/prem"); } catch {}
                   confetti({ particleCount: 130, spread: 100, startVelocity: 48, origin: { y: 0.46 }, colors: cols, scalar: 1.1 });
                   confetti({ particleCount: 60, angle: 60, spread: 75, origin: { x: 0, y: 0.65 }, colors: cols });
                   confetti({ particleCount: 60, angle: 120, spread: 75, origin: { x: 1, y: 0.65 }, colors: cols });

@@ -83,11 +83,12 @@ function mkPlayer(id: string, name: string, isHost: boolean): KillerPlayer {
   return { id, name, lives: 3, isEliminated: false, isTyping: false, isHost, isSpectating: false };
 }
 
-/** Local pass-and-play: 2–8 human players sharing one device. */
+/** Local pass-and-play: 2–8 human players sharing one device. Blank slots fall
+ *  back to "Player N", so a game is playable without editing any names. */
 export function startLocalGame(names: string[]): void {
-  const clean = names.map((n) => n.trim()).filter(Boolean).slice(0, 8);
-  if (clean.length < 2) return;
-  const players = clean.map((name, i) => mkPlayer(`local-${i}`, name, i === 0));
+  const filled = names.slice(0, 8).map((n, i) => n.trim() || `Player ${i + 1}`);
+  if (filled.length < 2) return;
+  const players = filled.map((name, i) => mkPlayer(`local-${i}`, name, i === 0));
   launch(players, players[0].id, true);
 }
 

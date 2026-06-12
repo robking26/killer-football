@@ -32,11 +32,14 @@ export const EVENTS = {
   KILLER_OFFER: "killer-offer",
   GAME_OVER: "game-over",
   ORDER_REVEAL: "order-reveal",
+  PLAY_AGAIN: "play-again",
+  SYNC_STATE: "sync-state",
 
   // Client → host (via trigger API)
   PLAYER_JOIN: "client-player-join",
   SUBMIT_ANSWER: "client-submit-answer",
   KILLER_CHOICE: "client-killer-choice",
+  REQUEST_SYNC: "client-request-sync",
   REQUEST_EIGHT_BALL: "client-request-eight-ball",
   TYPING_START: "client-typing-start",
   TYPING_STOP: "client-typing-stop",

@@ -41,18 +41,16 @@ function sections(isWC: boolean) {
 
 export default async function HowToPlay({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const { from } = await searchParams;
-  const isWC = from === "wc-test";
-  const home = from === "wc-test" ? "/killer/wc-test" : from === "test" ? "/" : "/killer";
+  const isWC = from === "worldcup";
+  const home = from === "worldcup" ? "/worldcup" : from === "prem" ? "/prem" : "/killer";
   const comp = isWC ? "World Cup Killer" : "Prem Killer";
 
   return (
     <div className={isWC ? "theme-wc" : ""} style={{ position: "fixed", inset: 0, overflowY: "auto", overflowX: "hidden", WebkitOverflowScrolling: "touch", background: "var(--app-bg)", color: "var(--text)" }}>
-      {/* glow (kept within bounds so it never causes horizontal scroll) */}
       <div style={{ position: "absolute", top: -90, right: 0, width: 360, height: 360, borderRadius: "50%",
         background: "radial-gradient(circle, rgba(var(--accent-rgb),0.16), transparent 65%)", pointerEvents: "none", zIndex: 0 }} />
 
       <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 20px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 120px)", position: "relative", zIndex: 1 }}>
-        {/* header */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 26 }}>
           <Link href={home} style={{ width: 42, height: 42, borderRadius: 13, flexShrink: 0,
             background: "var(--card)", border: "1px solid var(--line)", color: "#fff", fontSize: 18, textDecoration: "none",
@@ -63,7 +61,6 @@ export default async function HowToPlay({ searchParams }: { searchParams: Promis
           </div>
         </div>
 
-        {/* lives strip */}
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16,
           background: "var(--card)", border: "1px solid var(--line)", borderRadius: 16, padding: "14px 18px" }}>
           <span style={{ fontSize: 22 }}>❤️</span><span style={{ fontSize: 22 }}>❤️</span><span style={{ fontSize: 22 }}>❤️</span>
@@ -71,7 +68,6 @@ export default async function HowToPlay({ searchParams }: { searchParams: Promis
           <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--text2)" }}>3 lives · last one standing</span>
         </div>
 
-        {/* sections */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {sections(isWC).map((s) => (
             <div key={s.tag} style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 20, padding: 20 }}>
@@ -82,14 +78,12 @@ export default async function HowToPlay({ searchParams }: { searchParams: Promis
           ))}
         </div>
 
-        {/* CTA — back to the homepage you came from */}
         <Link href={home} style={{ display: "flex", alignItems: "center", justifyContent: "center",
           height: 58, borderRadius: 18, marginTop: 22, textDecoration: "none",
           background: "linear-gradient(135deg, var(--accent), var(--accent-2))", color: "#08121f", fontSize: 18, fontWeight: 800 }}>
           Let&apos;s play →
         </Link>
 
-        {/* Ko-fi */}
         <div style={{ display: "flex", justifyContent: "center", marginTop: 22 }}>
           <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
             style={{ display: "flex", alignItems: "center", gap: 6, height: 36, padding: "0 18px", borderRadius: 999,

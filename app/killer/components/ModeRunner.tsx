@@ -25,7 +25,7 @@ const SKILLS = [
 export default function ModeRunner({ variant, mode }: { variant: GameVariant; mode: "local" | "bots" }) {
   const router = useRouter();
   const isWC = variant === "wc";
-  const home = isWC ? "/killer/wc-test" : "/";
+  const home = isWC ? "/worldcup" : "/prem";
 
   const [dbReady, setDbReady] = useState(false);
   const [started, setStarted] = useState(false);
@@ -149,7 +149,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
               </div>
             </Field>
 
-            <StartButton disabled={!dbReady || names.map((n) => n.trim()).filter(Boolean).length < 2} onClick={startLocal} ready={dbReady} style={accentBtn} label="Start game ⚽" />
+            <StartButton disabled={!dbReady} onClick={startLocal} ready={dbReady} style={accentBtn} label="Start game ⚽" />
           </div>
         ) : (
           <div className="flex flex-col gap-5">

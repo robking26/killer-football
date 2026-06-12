@@ -1,7 +1,7 @@
 // gameLogic.ts — all game rules + event routing.
 // Module-level functions reading useKillerStore.getState() = zero stale closures.
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
-import { useKillerStore, KillerPlayer } from "./killerStore";
+import { useKillerStore, KillerPlayer, GamePhase } from "./killerStore";
 import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
 import { generateWorldCupQuestion } from "./worldCupQuestions";
 import { getVariant, setVariant, GameVariant } from "./gameVariant";
@@ -16,7 +16,52 @@ function syncVariant(v?: GameVariant) {
   (v === "wc" ? loadWorldCup() : loadPlayers()).catch(() => {});
 }
 import { EVENTS } from "./pusherClient";
-import { send, getChannel } from "./realtime";
+import { send, getChannel, connectRoom, isConfigured } from "./realtime";
+
+// ── Reconnection sync (host ↔ returning clients) ──────────────────────────────
+interface SyncPayload {
+  players: KillerPlayer[];
+  phase: GamePhase;
+  turnOrder: string[];
+  activePlayerId: string;
+  currentTurnIndex: number;
+  round: number;
+  turnActive: boolean;
+  turnPhase: "offer" | "answer";
+  killerTurn: boolean;
+  killerArmRound: number;
+  killerAvailable: boolean;
+  killerArmed: boolean;
+  timerStartedAt: number | null;
+  usedPlayerIds: string[];
+  winner: KillerPlayer | null;
+  question: { description: string; answerCount: number; difficulty: number } | null;
+}
+
+function broadcastSyncState() {
+  const s = useKillerStore.getState();
+  if (!s.isHost) return;
+  const q = s.currentQuestion;
+  const payload: SyncPayload = {
+    players: s.players, phase: s.phase, turnOrder: s.turnOrder,
+    activePlayerId: s.activePlayerId, currentTurnIndex: s.currentTurnIndex, round: s.round,
+    turnActive: s.turnActive, turnPhase: s.turnPhase, killerTurn: s.killerTurn,
+    killerArmRound: s.killerArmRound, killerAvailable: s.killerAvailable, killerArmed: s.killerArmed,
+    timerStartedAt: s.timerStartedAt, usedPlayerIds: s.usedPlayerIds, winner: s.winner,
+    question: q ? { description: q.description, answerCount: q.answerCount, difficulty: q.difficulty } : null,
+  };
+  send(EVENTS.SYNC_STATE, payload);
+}
+
+// Coming back to the tab/app: re-subscribe, then (as a client) ask the host to
+// re-broadcast state — so a player who switched apps lands back in the live game.
+export async function rejoinSync() {
+  const s = useKillerStore.getState();
+  if (!s.roomCode || !isConfigured()) return;
+  await connectRoom(s.roomCode);
+  if (s.isHost) broadcastSyncState();
+  else send(EVENTS.REQUEST_SYNC, {});
+}
 
 // ── Shared used-player tracking ────────────────────────────────────────────────
 // Once a player has been named (right or wrong, on any device) their id is added
@@ -376,7 +421,7 @@ export function doLeaveGame() {
     send(EVENTS.PLAYER_DISCONNECTED, { playerName: me.name, leftPlayerId: me.id, needed: others.length });
   }
   // Back to the homepage for the active competition (not the network lobby).
-  window.location.href = getVariant() === "wc" ? "/killer/wc-test" : "/";
+  window.location.href = getVariant() === "wc" ? "/worldcup" : "/prem";
 }
 
 // ── Cast a vote (continue / end) ───────────────────────────────────────────────
@@ -394,32 +439,43 @@ export function hasVoted(): boolean {
 }
 
 // ── Play again ─────────────────────────────────────────────────────────────────
+// Everyone returns to the SAME room lobby (no new room). Host-authoritative:
+// the host resets and broadcasts; clients drop back to the waiting lobby and
+// then follow the host's PLAY_AGAIN / next ORDER_REVEAL.
+const lobbyReset = {
+  winner: null as KillerPlayer | null,
+  currentQuestion: null,
+  turnActive: false,
+  lastResult: null,
+  voteActive: false,
+  votes: {},
+  votePlayerName: "",
+  phase: "lobby" as const,
+  activePlayerId: "",
+  questionNumber: 0,
+  inputValue: "",
+  usedPlayerIds: [] as string[],
+  eightBallAvailable: false,
+  eightBallQuestion: null,
+  eightBallResult: null,
+  turnPhase: "answer" as const,
+  killerAvailable: true,
+  killerArmed: false,
+  killerJustArmed: false,
+  killerTurn: false,
+};
+
 export function doPlayAgain() {
   myVoted = false;
-  useKillerStore.setState((s) => ({
-    players: s.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false })),
-    winner: null,
-    currentQuestion: null,
-    turnActive: false,
-    lastResult: null,
-    voteActive: false,
-    votes: {},
-    votePlayerName: "",
-    phase: "lobby",
-    activePlayerId: "",
-    questionNumber: 0,
-    inputValue: "",
-    usedPlayerIds: [],
-    eightBallAvailable: false,
-    eightBallQuestion: null,
-    eightBallResult: null,
-    turnPhase: "answer",
-    killerArmRound: rand([3, 4, 5]),
-    killerAvailable: true,
-    killerArmed: false,
-    killerJustArmed: false,
-    killerTurn: false,
-  }));
+  const s = useKillerStore.getState();
+  if (!s.isHost) {
+    // Client: drop back to the waiting lobby; the host drives the restart.
+    useKillerStore.setState({ phase: "lobby", winner: null, currentQuestion: null, turnActive: false, lastResult: null });
+    return;
+  }
+  const players = s.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false, eliminatedAt: undefined }));
+  useKillerStore.setState({ ...lobbyReset, players, killerArmRound: rand([3, 4, 5]) });
+  send(EVENTS.PLAY_AGAIN, { players });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -565,6 +621,46 @@ export function initBindings() {
     const s = useKillerStore.getState();
     if (s.isHost) return;
     useKillerStore.setState({ winner: data.winner, phase: "game_over" });
+  });
+
+  // ── PLAY_AGAIN — clients drop back to the same room's lobby ─────────────────
+  ch.bind(EVENTS.PLAY_AGAIN, (data: { players: KillerPlayer[] }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return;
+    useKillerStore.setState({ ...lobbyReset, players: data.players });
+  });
+
+  // ── REQUEST_SYNC — a returning client asks the host for current state ───────
+  ch.bind(EVENTS.REQUEST_SYNC, () => {
+    const s = useKillerStore.getState();
+    if (!s.isHost) return;
+    broadcastSyncState();
+  });
+
+  // ── SYNC_STATE — clients snap to the host's authoritative state ─────────────
+  ch.bind(EVENTS.SYNC_STATE, (d: SyncPayload) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return;
+    useKillerStore.setState({
+      players: d.players,
+      phase: d.phase,
+      turnOrder: d.turnOrder,
+      activePlayerId: d.activePlayerId,
+      currentTurnIndex: d.currentTurnIndex,
+      round: d.round,
+      turnActive: d.turnActive,
+      turnPhase: d.turnPhase,
+      killerTurn: d.killerTurn,
+      killerArmRound: d.killerArmRound,
+      killerAvailable: d.killerAvailable,
+      killerArmed: d.killerArmed,
+      timerStartedAt: d.timerStartedAt,
+      usedPlayerIds: d.usedPlayerIds,
+      winner: d.winner,
+      currentQuestion: d.question
+        ? { description: d.question.description, answers: [], difficulty: d.question.difficulty, answerCount: d.question.answerCount }
+        : null,
+    });
   });
 
   // ── REQUEST_EIGHT_BALL — host generates / validates the 8-ball ─────────────

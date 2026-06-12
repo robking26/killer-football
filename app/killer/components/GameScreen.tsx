@@ -5,6 +5,7 @@ import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
 import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall, chooseKiller } from "@/lib/gameLogic";
 import { hapticSuccess, hapticWrong, hapticEliminated, hapticKillerWin, hapticKillerIntro } from "@/lib/haptics";
+import { useWakeLock } from "@/lib/useWakeLock";
 import PlayerTray from "./PlayerTray";
 import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
@@ -54,6 +55,7 @@ export default function GameScreen() {
   const [showKillerIntro, setShowKillerIntro] = useState(false);
 
   useLeaveIntercept(true, () => setShowLeave(true));
+  useWakeLock(true); // keep the screen awake while the game is on (incl. spectating)
 
   // The dramatic Killer-Question reveal — fires once, on every device.
   useEffect(() => {
