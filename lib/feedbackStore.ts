@@ -7,7 +7,9 @@ export interface Feedback {
   id: string;
   type: "bug" | "feedback" | "other";
   message: string;
-  contact?: string;
+  name?: string;
+  email?: string;
+  contact?: string; // legacy single-field records
   variant?: string;
   ts: number;
   ua?: string;

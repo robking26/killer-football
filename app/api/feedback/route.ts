@@ -6,13 +6,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const type: Feedback["type"] = body.type === "bug" || body.type === "other" ? body.type : "feedback";
     const message = String(body.message || "").trim().slice(0, 4000);
+    const name = String(body.name || "").trim().slice(0, 80);
+    if (!name) return NextResponse.json({ ok: false, error: "Name required" }, { status: 400 });
     if (!message) return NextResponse.json({ ok: false, error: "Message required" }, { status: 400 });
 
     const f: Feedback = {
       id: Math.random().toString(36).slice(2, 10),
       type,
       message,
-      contact: String(body.contact || "").trim().slice(0, 200) || undefined,
+      name,
+      email: String(body.email || "").trim().slice(0, 200) || undefined,
       variant: String(body.variant || "").slice(0, 20) || undefined,
       ts: Date.now(),
       ua: req.headers.get("user-agent")?.slice(0, 200) || undefined,

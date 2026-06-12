@@ -43,6 +43,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   const items = await listFeedback();
   const counts = items.reduce((a, f) => { a[f.type] = (a[f.type] || 0) + 1; return a; }, {} as Record<string, number>);
+  const emails = Array.from(new Set(items.map((f) => f.email).filter(Boolean))) as string[];
 
   return (
     <Gate>
@@ -67,6 +68,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
+      {/* Collected emails — a copyable list for marketing */}
+      {emails.length > 0 && (
+        <div style={{ marginTop: 18, background: "#140E2C", border: "1px solid #2F2656", borderRadius: 14, padding: 14 }}>
+          <div style={{ fontSize: 12, color: "#B6B0D2", marginBottom: 8 }}>📧 Email list ({emails.length}) — tap/select to copy</div>
+          <div style={{ fontSize: 12.5, color: "#fff", userSelect: "all", WebkitUserSelect: "all", wordBreak: "break-all", lineHeight: 1.7 }}>{emails.join(", ")}</div>
+        </div>
+      )}
+
       <h2 style={{ fontWeight: 800, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.1em", color: "#B6B0D2", margin: "26px 0 12px" }}>
         Recent feedback ({items.length})
       </h2>
@@ -84,7 +93,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <span style={{ fontSize: 11, color: "#6b6690", marginLeft: "auto" }}>{new Date(f.ts).toLocaleString()}</span>
                 </div>
                 <div style={{ fontSize: 14, color: "#fff", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{f.message}</div>
-                {f.contact && <div style={{ fontSize: 12, color: "#9aa", marginTop: 8 }}>↩ {f.contact}</div>}
+                <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8, fontSize: 12, color: "#9aa" }}>
+                  {(f.name || f.contact) && <span>👤 {f.name || f.contact}</span>}
+                  {f.email && <span>✉️ <a href={`mailto:${f.email}`} style={{ color: "#04F5FF", textDecoration: "none" }}>{f.email}</a></span>}
+                </div>
               </div>
             );
           })}

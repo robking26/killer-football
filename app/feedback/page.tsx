@@ -10,7 +10,8 @@ const TYPES = [
 export default function FeedbackPage() {
   const [type, setType] = useState<(typeof TYPES)[number]["key"]>("feedback");
   const [message, setMessage] = useState("");
-  const [contact, setContact] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -24,13 +25,13 @@ export default function FeedbackPage() {
   }, []);
 
   const submit = async () => {
-    if (!message.trim() || sending) return;
+    if (!name.trim() || !message.trim() || sending) return;
     setSending(true); setError("");
     try {
       const r = await fetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, message: message.trim(), contact: contact.trim(), variant: isWC ? "worldcup" : "prem" }),
+        body: JSON.stringify({ type, message: message.trim(), name: name.trim(), email: email.trim(), variant: isWC ? "worldcup" : "prem" }),
       });
       if (!r.ok) throw new Error();
       setSent(true);
@@ -79,19 +80,23 @@ export default function FeedbackPage() {
               })}
             </div>
 
-            <p className="font-body text-xs uppercase tracking-widest mt-5 mb-2" style={{ color: "var(--text2)" }}>Your message</p>
+            <p className="font-body text-xs uppercase tracking-widest mt-5 mb-2" style={{ color: "var(--text2)" }}>Your name</p>
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="What should we call you?"
+              className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
+
+            <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Your message</p>
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6}
               placeholder={type === "bug" ? "What happened? What were you doing when it broke?" : "What's on your mind?"}
               className="w-full rounded-xl px-4 py-3 font-body text-white text-sm"
               style={{ background: "var(--card-2)", border: "1px solid var(--line)", resize: "vertical", minHeight: 120 }} />
 
-            <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Contact (optional)</p>
-            <input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={200} placeholder="Email or name, if you'd like a reply"
+            <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Email <span style={{ textTransform: "none", letterSpacing: 0 }}>(optional — only if you&apos;d like a reply)</span></p>
+            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" inputMode="email" autoCapitalize="off" autoCorrect="off" maxLength={200} placeholder="you@example.com"
               className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
 
             {error && <p className="font-body text-sm mt-3" style={{ color: "#FF3B3B" }}>{error}</p>}
 
-            <button onClick={submit} disabled={!message.trim() || sending}
+            <button onClick={submit} disabled={!name.trim() || !message.trim() || sending}
               className="btn-press w-full py-4 rounded-2xl font-display font-black uppercase text-xl tracking-wide mt-6"
               style={!message.trim() || sending ? { background: "#1E2530", color: "var(--text2)" } : { background: "linear-gradient(135deg, var(--accent), var(--accent-2))", color: "#08121f" }}>
               {sending ? "Sending…" : "Send"}
