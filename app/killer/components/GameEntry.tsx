@@ -357,9 +357,9 @@ function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void
           style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "var(--text3)" : "#06140c" }}>
           <span style={{ fontSize: 15 }}>⚽</span> Prem
         </div>
-        <div className="relative flex-1 flex items-center justify-center gap-1 font-display font-black uppercase"
-          style={{ zIndex: 1, fontSize: 12, letterSpacing: "0.01em", color: isWC ? "#06140c" : "var(--text3)" }}>
-          World Cup <span style={{ fontSize: 13 }}>🌍🏆</span>
+        <div className="relative flex-1 flex items-center justify-center gap-1.5 font-display font-black uppercase"
+          style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "#06140c" : "var(--text3)" }}>
+          WC <span style={{ fontSize: 15 }}>🌍🏆</span>
         </div>
       </button>
     </div>
