@@ -34,6 +34,19 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
     setCurtain({ active: true, to: isWC ? "pl" : "wc", phase: "cover" });
   }, [curtain.active, isWC]);
 
+  // Share the homepage (Prem or World Cup depending on where you are). The link
+  // unfurls with the competition's OG image automatically.
+  const shareHome = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const origin = window.location.origin;
+    const url = isWC ? `${origin}/worldcup` : `${origin}/`;
+    const game = isWC ? "World Cup Killer" : "Prem Killer";
+    const text = `Can you survive ${game}? Last one standing wins. Play now:`;
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    if (nav.share) nav.share({ title: game, text, url }).catch(() => {});
+    else window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, "_blank");
+  }, [isWC]);
+
   return (
     <div ref={shellRef} className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
       {/* Background — soft accent glows, tinted per competition */}
@@ -61,7 +74,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
         </div>
 
         <div className="flex flex-col gap-3">
-          <VariantToggle isWC={isWC} onToggle={switchVariant} />
+          <VariantToggle isWC={curtain.active ? curtain.to === "wc" : isWC} onToggle={switchVariant} />
 
           <ExampleQuestions variant={variant} />
 
@@ -72,11 +85,16 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
 
           <a href={`/howtoplay?from=${fromTag}`}
             className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
-            style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--text2)" }}>
+            style={{ background: "transparent", color: "var(--text)", border: "1px solid rgba(255,255,255,0.2)" }}>
             How to play
           </a>
 
           <div className="flex justify-center flex-wrap gap-2 mt-3">
+            <button onClick={shareHome}
+              className="btn-press flex items-center gap-1.5 rounded-full font-body"
+              style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600 }}>
+              📲 Share
+            </button>
             <a href={`/feedback?from=${fromTag}`}
               className="flex items-center gap-1.5 rounded-full font-body"
               style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600, textDecoration: "none" }}>
