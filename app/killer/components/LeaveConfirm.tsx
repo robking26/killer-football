@@ -1,11 +1,24 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 // ── Leave intercept hook ──────────────────────────────────────────────────────
+// Traps the back button so a mid-game exit asks for confirmation. The callback
+// is held in a ref so the effect runs ONCE (keyed only on `active`) — otherwise
+// a fresh `onIntercept` closure each render re-ran the effect and called
+// history.pushState on every render, which iOS Safari caps at 100/30s and
+// throws a SecurityError (an iPhone-only crash; other browsers don't limit it).
 export function useLeaveIntercept(active: boolean, onIntercept: () => void) {
+  const cb = useRef(onIntercept);
+  cb.current = onIntercept;
+  const trapped = useRef(false);
+
   useEffect(() => {
     if (!active) return;
+
+    // Always wrap history calls: iOS Safari throws a SecurityError once they
+    // exceed 100 in 30s, and an uncaught throw takes the whole app down.
+    const trap = () => { try { window.history.pushState(null, "", window.location.href); } catch { /* ignore iOS rate limit */ } };
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
@@ -13,12 +26,10 @@ export function useLeaveIntercept(active: boolean, onIntercept: () => void) {
       return "";
     };
 
-    const handlePopState = () => {
-      window.history.pushState(null, "", window.location.href);
-      onIntercept();
-    };
+    const handlePopState = () => { trap(); cb.current(); };
 
-    window.history.pushState(null, "", window.location.href);
+    // Lay the trap a single time for the whole game (not on every re-render).
+    if (!trapped.current) { trapped.current = true; trap(); }
     window.addEventListener("beforeunload", handleBeforeUnload);
     window.addEventListener("popstate", handlePopState);
 
@@ -26,7 +37,7 @@ export function useLeaveIntercept(active: boolean, onIntercept: () => void) {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("popstate", handlePopState);
     };
-  }, [active, onIntercept]);
+  }, [active]);
 }
 
 // ── Leave confirmation dialog ─────────────────────────────────────────────────

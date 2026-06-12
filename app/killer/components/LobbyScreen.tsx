@@ -1,15 +1,18 @@
 "use client";
 import { useState, useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore, KillerPlayer } from "@/lib/killerStore";
 import { connectRoom, send, isConfigured } from "@/lib/realtime";
 import { initBindings } from "@/lib/gameLogic";
 import { EVENTS } from "@/lib/pusherClient";
+import { primeHaptics } from "@/lib/haptics";
 import PlayerAvatar from "./PlayerAvatar";
-import ExampleQuestions from "./ExampleQuestions";
+import { GameVariant } from "@/lib/gameVariant";
 
 interface Props {
   onGameStart: () => void;
+  variant?: GameVariant;
 }
 
 function generateRoomCode(): string {
@@ -23,8 +26,10 @@ function generatePlayerId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-export default function LobbyScreen({ onGameStart }: Props) {
+export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
+  const router = useRouter();
   const store = useKillerStore();
+  const isWC = variant === "wc";
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
   const [nameInput, setNameInput] = useState("");
   const [codeInput, setCodeInput] = useState("");
@@ -32,13 +37,36 @@ export default function LobbyScreen({ onGameStart }: Props) {
   const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [fromLink, setFromLink] = useState(false);
+  // Reached straight from the homepage's Network screen (?start=create|join):
+  // the create/join form's Back returns to that homepage rather than the
+  // in-page chooser, keeping the entry flow consistent across modes.
+  const [fromEntry, setFromEntry] = useState(false);
+  // When arriving from a test homepage (?from=test|wc-test) we show a Back that
+  // returns there, keeping the journey contextual. Absent for direct visitors.
+  const [homeHref, setHomeHref] = useState<string | null>(null);
+  const goBack = useCallback(() => {
+    if (fromEntry) router.back();
+    else setMode("choose");
+  }, [fromEntry, router]);
 
   // Deep link: /killer?room=CODE enters the lobby automatically. If we remember
   // the player's name from a previous game they join with zero taps; otherwise
   // they get a streamlined "enter your name → Join CODE" screen.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const room = new URLSearchParams(window.location.search).get("room");
+    const params = new URLSearchParams(window.location.search);
+
+    const fromV = params.get("from");
+    if (fromV === "test" || fromV === "wc-test") setHomeHref(`/killer/${fromV}`);
+
+    // Coming from the homepage Network screen: open the chosen form directly.
+    const start = params.get("start");
+    if ((start === "create" || start === "join") && store.phase !== "lobby") {
+      setMode(start);
+      setFromEntry(true);
+    }
+
+    const room = params.get("room");
     if (!room || store.phase === "lobby") return;
     const code = room.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
     if (code.length !== 4) return;
@@ -59,6 +87,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
   // ── Create room (host) ──────────────────────────────────────────────────────
   const createRoom = useCallback(async () => {
     if (!nameInput.trim()) return;
+    primeHaptics();
     setConnecting(true);
     setJoinError("");
 
@@ -93,6 +122,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
     const name = (nameArg ?? nameInput).trim();
     const code = (codeArg ?? codeInput).toUpperCase();
     if (!name || code.length !== 4) return;
+    primeHaptics();
     setConnecting(true);
     setJoinError("");
 
@@ -136,15 +166,20 @@ export default function LobbyScreen({ onGameStart }: Props) {
   if (mode === "choose") {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
+        {homeHref && (
+          <button onClick={() => router.push(homeHref)} className="fixed top-5 left-5 font-body text-sm" style={{ color: "var(--text2)", zIndex: 10 }}>
+            ← Home
+          </button>
+        )}
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
           <div className="text-center mb-8">
-            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: "clamp(48px, 13vw, 80px)", letterSpacing: "-0.02em" }}>
-              <span className="gradient-text">PREM</span>
+            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: isWC ? "clamp(40px, 11vw, 66px)" : "clamp(48px, 13vw, 80px)", letterSpacing: "-0.02em" }}>
+              <span className={isWC ? "wc-hero" : "pl-hero"}>{isWC ? "WORLD CUP" : "PREM"}</span>
               <br />
               <span style={{ color: "#fff" }}>KILLER</span>
             </h1>
-            <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "#4A5568" }}>
-              Last man standing · Premier League trivia
+            <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "var(--text2)" }}>
+              {isWC ? "Last man standing · World Cup trivia" : "Last man standing · Premier League trivia"}
             </p>
           </div>
           {!store.pusherConfigured && (
@@ -153,13 +188,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
             </div>
           )}
 
-          <div className="mb-6">
-            <ExampleQuestions />
-          </div>
-
           <button
             className="btn-press w-full py-5 rounded-2xl mb-4 font-display font-black text-2xl uppercase tracking-wide"
-            style={{ background: "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)", color: "#080A0F" }}
+            style={{ background: "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)", color: "#06140C" }}
             onClick={() => setMode("create")}
           >
             Create Room
@@ -167,25 +198,11 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
           <button
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase tracking-wide"
-            style={{ background: "#161B23", color: "#fff", border: "1px solid #1E2530" }}
+            style={{ background: "var(--card)", color: "#fff", border: "1px solid var(--line)" }}
             onClick={() => setMode("join")}
           >
             Join Room
           </button>
-
-          <a href="/killer/how-to-play"
-            className="btn-press block text-center py-3.5 mt-4 rounded-2xl font-body font-semibold text-sm"
-            style={{ background: "transparent", color: "#9BA3B8", border: "1px solid #1E2530" }}>
-            How to play
-          </a>
-
-          <div className="flex justify-center mt-6">
-            <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
-              className="flex items-center gap-1.5 rounded-full font-body"
-              style={{ height: 34, padding: "0 16px", background: "#0F1318", border: "1px solid #1E2530", color: "#4A5568", fontSize: 12, fontWeight: 600 }}>
-              ☕ Support Borky Labs
-            </a>
-          </div>
         </motion.div>
       </div>
     );
@@ -198,14 +215,14 @@ export default function LobbyScreen({ onGameStart }: Props) {
       <div className="flex flex-col items-center justify-center h-full px-6">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
           {!fromLink && (
-            <button className="mb-6 font-body text-sm" style={{ color: "#4A5568" }} onClick={() => setMode("choose")}>
+            <button className="mb-6 font-body text-sm" style={{ color: "var(--text2)" }} onClick={goBack}>
               ← Back
             </button>
           )}
 
           {fromLink ? (
             <div className="mb-8">
-              <p className="font-body text-xs uppercase tracking-widest mb-1" style={{ color: "#4A5568" }}>You&apos;ve been invited to</p>
+              <p className="font-body text-xs uppercase tracking-widest mb-1" style={{ color: "var(--text2)" }}>You&apos;ve been invited to</p>
               <h2 className="font-display font-black text-3xl uppercase text-white leading-none">
                 Room <span className="gradient-text">{codeInput}</span>
               </h2>
@@ -214,10 +231,10 @@ export default function LobbyScreen({ onGameStart }: Props) {
             <h2 className="font-display font-black text-4xl uppercase mb-8 text-white">Join Room</h2>
           )}
 
-          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Your Name</label>
+          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "var(--text2)" }}>Your Name</label>
           <input
             className="w-full rounded-2xl px-5 py-4 mb-4 font-body text-white text-lg"
-            style={{ background: "#161B23", border: "1px solid #1E2530" }}
+            style={{ background: "var(--card)", border: "1px solid var(--line)" }}
             placeholder="Enter your name"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
@@ -228,10 +245,10 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
           {!fromLink && (
             <>
-              <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Room Code</label>
+              <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "var(--text2)" }}>Room Code</label>
               <input
                 className="w-full rounded-2xl px-5 py-4 mb-6 font-display font-black text-3xl text-center tracking-widest text-white uppercase"
-                style={{ background: "#161B23", border: "1px solid #1E2530" }}
+                style={{ background: "var(--card)", border: "1px solid var(--line)" }}
                 placeholder="XXXX"
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 4))}
@@ -247,9 +264,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
           <button
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
             style={{
-              background: ready ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
+              background: ready ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)" : "var(--card)",
               color: ready ? "#080A0F" : "#4A5568",
-              border: "1px solid #1E2530",
+              border: "1px solid var(--line)",
               marginTop: fromLink ? 8 : 0,
             }}
             onClick={() => joinRoom()}
@@ -267,14 +284,14 @@ export default function LobbyScreen({ onGameStart }: Props) {
     return (
       <div className="flex flex-col h-full px-6">
         <div className="flex flex-col items-center pt-16 pb-8">
-          <span className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Waiting for host to start</span>
+          <span className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "var(--text2)" }}>Waiting for host to start</span>
           <h2 className="font-display font-black text-5xl uppercase gradient-text">{store.roomCode}</h2>
         </div>
         <div className="flex-1 scroll-area">
           <PlayerList players={store.players} canRemove={false} myId={store.myPlayerId} />
         </div>
         <div className="pb-8 text-center">
-          <p className="font-body text-xs" style={{ color: "#4A5568" }}>⚽ Get ready to play…</p>
+          <p className="font-body text-xs" style={{ color: "var(--text2)" }}>⚽ Get ready to play…</p>
         </div>
       </div>
     );
@@ -285,15 +302,15 @@ export default function LobbyScreen({ onGameStart }: Props) {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
-          <button className="mb-6 font-body text-sm" style={{ color: "#4A5568" }} onClick={() => setMode("choose")}>
+          <button className="mb-6 font-body text-sm" style={{ color: "var(--text2)" }} onClick={goBack}>
             ← Back
           </button>
           <h2 className="font-display font-black text-4xl uppercase mb-8 text-white">Create Room</h2>
 
-          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Your Name (Host)</label>
+          <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "var(--text2)" }}>Your Name (Host)</label>
           <input
             className="w-full rounded-2xl px-5 py-4 mb-6 font-body text-white text-lg"
-            style={{ background: "#161B23", border: "1px solid #1E2530" }}
+            style={{ background: "var(--card)", border: "1px solid var(--line)" }}
             placeholder="Enter your name"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
@@ -305,9 +322,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
             style={{
               background: nameInput.trim()
-                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
+                ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)" : "var(--card)",
               color: nameInput.trim() ? "#080A0F" : "#4A5568",
-              border: "1px solid #1E2530",
+              border: "1px solid var(--line)",
             }}
             onClick={createRoom}
             disabled={connecting || !nameInput.trim()}
@@ -324,7 +341,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
     <div className="flex flex-col h-full px-6">
       {/* Room code header */}
       <div className="pt-10 pb-4">
-        <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>Room Code</p>
+        <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "var(--text2)" }}>Room Code</p>
         <div className="flex items-center gap-3">
           <h2 className="font-display font-black text-5xl uppercase gradient-text leading-none flex-1">{store.roomCode}</h2>
 
@@ -332,9 +349,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
           <button
             className="btn-press flex items-center gap-2 px-4 py-3 rounded-2xl font-body font-bold text-sm"
             style={{
-              background: copied ? "rgba(0,212,255,0.15)" : "#161B23",
-              border: copied ? "1px solid rgba(0,212,255,0.4)" : "1px solid #1E2530",
-              color: copied ? "#00D4FF" : "#fff",
+              background: copied ? "rgba(var(--accent-rgb),0.15)" : "var(--card)",
+              border: copied ? "1px solid rgba(var(--accent-rgb),0.4)" : "1px solid var(--line)",
+              color: copied ? "var(--accent)" : "#fff",
               transition: "all 0.2s",
               minWidth: "80px",
             }}
@@ -368,8 +385,10 @@ export default function LobbyScreen({ onGameStart }: Props) {
             style={{ background: "#25D366" }}
             onClick={() => {
               const origin = typeof window !== "undefined" ? window.location.origin : "";
-              const url = `${origin}/killer?room=${store.roomCode}`;
-              const msg = `⚽🏆 Join my *Prem Killer* room!\n\nTap to join: ${url}\n\n(or enter room code *${store.roomCode}* at ${origin}/killer)`;
+              const q = isWC ? `?room=${store.roomCode}&mode=wc` : `?room=${store.roomCode}`;
+              const url = `${origin}/killer${q}`;
+              const game = isWC ? "World Cup Killer" : "Prem Killer";
+              const msg = `⚽🏆 Join my *${game}* room!\n\nTap to join: ${url}\n\n(or enter room code *${store.roomCode}*)`;
               window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
             }}
           >
@@ -379,14 +398,14 @@ export default function LobbyScreen({ onGameStart }: Props) {
           </button>
 
           {/* Player count */}
-          <div className="rounded-2xl px-3 py-2 text-center flex-shrink-0" style={{ background: "#161B23", border: "1px solid #1E2530" }}>
+          <div className="rounded-2xl px-3 py-2 text-center flex-shrink-0" style={{ background: "var(--card)", border: "1px solid var(--line)" }}>
             <p className="font-display font-black text-2xl text-white leading-none">{store.players.length}</p>
-            <p className="font-body text-xs" style={{ color: "#4A5568" }}>/ 8</p>
+            <p className="font-body text-xs" style={{ color: "var(--text2)" }}>/ 8</p>
           </div>
         </div>
       </div>
 
-      <p className="font-body text-xs mb-6" style={{ color: "#4A5568" }}>
+      <p className="font-body text-xs mb-6" style={{ color: "var(--text2)" }}>
         Share the code — friends join on their own device
       </p>
 
@@ -401,9 +420,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
           className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase tracking-wide"
           style={{
             background: store.players.length >= 2
-              ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
+              ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)" : "var(--card)",
             color: store.players.length >= 2 ? "#080A0F" : "#4A5568",
-            border: store.players.length >= 2 ? "none" : "1px solid #1E2530",
+            border: store.players.length >= 2 ? "none" : "1px solid var(--line)",
           }}
           onClick={store.players.length >= 2 ? onGameStart : undefined}
           disabled={store.players.length < 2}
@@ -433,8 +452,8 @@ function PlayerList({ players, canRemove, onRemove, myId }: {
             transition={{ delay: i * 0.05 }}
             className="flex items-center justify-between rounded-2xl px-4 py-3"
             style={{
-              background: "#161B23",
-              border: p.id === myId ? "1px solid rgba(0,212,255,0.3)" : "1px solid #1E2530",
+              background: "var(--card)",
+              border: p.id === myId ? "1px solid rgba(var(--accent-rgb),0.3)" : "1px solid var(--line)",
             }}
           >
             <div className="flex items-center gap-3">
@@ -442,7 +461,7 @@ function PlayerList({ players, canRemove, onRemove, myId }: {
               <div>
                 <p className="font-body font-semibold text-sm text-white">{p.name}</p>
                 {p.isHost && (
-                  <p className="font-body text-xs" style={{ color: "#00D4FF" }}>Host</p>
+                  <p className="font-body text-xs" style={{ color: "var(--accent)" }}>Host</p>
                 )}
               </div>
             </div>
@@ -456,7 +475,7 @@ function PlayerList({ players, canRemove, onRemove, myId }: {
                 <button
                   onClick={() => onRemove(p.id)}
                   className="w-6 h-6 rounded-full flex items-center justify-center font-body text-xs"
-                  style={{ background: "#1E2530", color: "#4A5568" }}
+                  style={{ background: "var(--line)", color: "var(--text2)" }}
                 >
                   ✕
                 </button>

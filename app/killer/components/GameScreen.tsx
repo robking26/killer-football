@@ -3,11 +3,14 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
-import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall } from "@/lib/gameLogic";
+import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall, chooseKiller } from "@/lib/gameLogic";
+import { hapticSuccess, hapticWrong, hapticEliminated, hapticKillerWin, hapticKillerIntro } from "@/lib/haptics";
 import PlayerTray from "./PlayerTray";
 import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
 import EightBallCard from "./EightBallCard";
+import KillerIntro from "./KillerIntro";
+import KillerChoice from "./KillerChoice";
 import CustomKeyboard from "./CustomKeyboard";
 import { useLeaveIntercept, LeaveConfirmDialog, RejoinVoteOverlay } from "./LeaveConfirm";
 
@@ -48,15 +51,35 @@ export default function GameScreen() {
   const [result, setResult] = useState<ResultState>({ show: false, phase: "result", playerName: "", correct: false });
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
   const [urgent, setUrgent] = useState(false);
+  const [showKillerIntro, setShowKillerIntro] = useState(false);
 
   useLeaveIntercept(true, () => setShowLeave(true));
 
+  // The dramatic Killer-Question reveal — fires once, on every device.
+  useEffect(() => {
+    if (!store.killerJustArmed) return;
+    setShowKillerIntro(true);
+    hapticKillerIntro();
+    const t = setTimeout(() => {
+      setShowKillerIntro(false);
+      useKillerStore.setState({ killerJustArmed: false });
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [store.killerJustArmed]);
+
   const activePlayer  = store.getActivePlayer();
   const myPlayer      = store.getMyPlayer();
-  const isMyTurn      = store.isMyTurn();
+  // Local pass-and-play: the device always represents the active player.
+  const isMyTurn      = store.localMode ? store.turnActive : store.isMyTurn();
+  // Killer-Question offer: the active player chooses; everyone else watches.
+  const offering      = store.turnPhase === "offer";
+  const iAmActive     = store.localMode ? true : store.isMyTurn();
+  const showKillerChoice = offering && iAmActive && !!activePlayer && !activePlayer.isEliminated;
   const nextPlayerId  = nextInOrder(store.turnOrder, store.players, store.activePlayerId);
   const nextPlayer    = store.players.find((p) => p.id === nextPlayerId) ?? null;
-  const myTurnActive  = isMyTurn && store.turnActive && !!myPlayer && !myPlayer.isEliminated;
+  const myTurnActive  = store.localMode
+    ? (store.turnActive && !!activePlayer && !activePlayer.isEliminated)
+    : (isMyTurn && store.turnActive && !!myPlayer && !myPlayer.isEliminated);
 
   // Reset urgency at the start of each turn.
   useEffect(() => { setUrgent(false); }, [store.timerStartedAt]);
@@ -74,17 +97,25 @@ export default function GameScreen() {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const unsub = onResult((r: ResultDetail) => {
       if (!r.correct) setJustLostLife(r.playerId);
+      // Haptic punctuation for the outcome (felt on every device watching).
+      if (r.isKiller && r.correct) hapticKillerWin();
+      else if (r.isEliminated) hapticEliminated();
+      else if (r.correct) hapticSuccess();
+      else hapticWrong();
       const s = useKillerStore.getState();
       const nextId = nextInOrder(s.turnOrder, s.players, s.activePlayerId);
       const nextName = s.players.find((p) => p.id === nextId)?.name ?? "";
       setResult({ show: true, phase: "result", nextName, ...r });
       timers.forEach(clearTimeout);
       timers.length = 0;
-      if (nextName) timers.push(setTimeout(() => setResult((prev) => ({ ...prev, phase: "next" })), 3300));
+      // Killer results linger longer — they're the emotional peak of the game.
+      const toNext = r.isKiller ? 4400 : 3300;
+      const toHide = r.isKiller ? 6600 : 5500;
+      if (nextName) timers.push(setTimeout(() => setResult((prev) => ({ ...prev, phase: "next" })), toNext));
       timers.push(setTimeout(() => {
         setResult((prev) => ({ ...prev, show: false }));
         setJustLostLife(null);
-      }, 5500));
+      }, toHide));
     });
     return () => { unsub(); timers.forEach(clearTimeout); };
   }, []);
@@ -119,7 +150,7 @@ export default function GameScreen() {
 
       {/* ── Sticky header — focus on the player answering + who's next ───────── */}
       <div className="flex-shrink-0 px-5"
-        style={{ background: "#080A0F", borderBottom: "1px solid #1E2530", paddingTop: "env(safe-area-inset-top, 16px)" }}>
+        style={{ background: "var(--app-bg)", borderBottom: "1px solid var(--line)", paddingTop: "env(safe-area-inset-top, 16px)" }}>
         <div className="flex items-center justify-between py-3 gap-3">
           <div className="min-w-0">
             <p className="font-body text-xs uppercase tracking-widest" style={{ color: "#4A5568" }}>Round {store.round}</p>
@@ -134,7 +165,7 @@ export default function GameScreen() {
             )}
           </div>
           {store.turnActive && store.timerStartedAt && (
-            <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} onUrgentChange={setUrgent} />
+            <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} onUrgentChange={setUrgent} haptics={isMyTurn} />
           )}
         </div>
         {/* Difficulty strip */}
@@ -143,8 +174,8 @@ export default function GameScreen() {
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-1 rounded-full" style={{ width: 18,
                 background: i < Math.min(Math.ceil(store.round / 2), 8)
-                  ? store.round <= 4 ? "#00D4FF" : store.round <= 6 ? "#FFB800" : "#FF3B3B"
-                  : "#1E2530" }} />
+                  ? store.round <= 4 ? "var(--accent)" : store.round <= 6 ? "#FFB800" : "#FF3B3B"
+                  : "var(--line)" }} />
             ))}
           </div>
           <span className="font-body text-xs" style={{ color: "#4A5568" }}>
@@ -156,23 +187,47 @@ export default function GameScreen() {
       {/* ── Scrollable body ─────────────────────────────────────────────────── */}
       <div className="flex-1 scroll-area px-5 py-4 flex flex-col gap-4">
 
+        {/* Killer-Question offer — the active player's gamble */}
+        {showKillerChoice && (
+          <KillerChoice onTake={() => chooseKiller(true)} onSafe={() => chooseKiller(false)} />
+        )}
+        {offering && !showKillerChoice && (
+          <div className="rounded-2xl px-5 py-6 text-center"
+            style={{ background: "linear-gradient(160deg, #2A0610, #160410)", border: "1px solid rgba(255,59,90,0.4)" }}>
+            <div style={{ fontSize: 34 }}>☠️</div>
+            <p className="font-display font-black uppercase text-lg mt-1" style={{ color: "#fff" }}>{activePlayer?.name}</p>
+            <p className="font-body text-xs mt-1" style={{ color: "#FFB3BF" }}>is deciding whether to take the Killer Question…</p>
+          </div>
+        )}
+
         {/* Question card */}
         <AnimatePresence mode="wait">
           {store.currentQuestion && store.turnActive && (
             <motion.div key={`${store.round}-${store.currentTurnIndex}`}
               initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}
               className="rounded-2xl overflow-hidden"
-              style={{ background: "#161B23", border: "1px solid #1E2530" }}>
+              style={store.killerTurn
+                ? { background: "linear-gradient(160deg, #260712, var(--card))", border: "1px solid rgba(255,59,90,0.5)", boxShadow: "0 12px 36px rgba(255,40,70,0.15)" }
+                : { background: "var(--card)", border: "1px solid var(--line)" }}>
 
-              <div className="px-5 pt-5 pb-4" style={{ borderBottom: "1px solid #1E2530" }}>
+              <div className="px-5 pt-5 pb-4" style={{ borderBottom: store.killerTurn ? "1px solid rgba(255,59,90,0.3)" : "1px solid var(--line)" }}>
                 <div className="flex items-center gap-2 mb-3">
-                  <span className="font-body text-xs uppercase tracking-widest px-2 py-1 rounded-lg"
-                    style={{ background: "rgba(0,212,255,0.1)", color: "#00D4FF" }}>
-                    Round {store.round}
-                  </span>
-                  <span className="font-body text-xs" style={{ color: "#4A5568" }}>
-                    ~{store.currentQuestion.answerCount} possible answers
-                  </span>
+                  {store.killerTurn ? (
+                    <span className="font-display font-black text-xs uppercase tracking-widest px-2 py-1 rounded-lg flex items-center gap-1"
+                      style={{ background: "rgba(255,59,90,0.15)", color: "#FF5A74" }}>
+                      ☠️ Killer Question
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-body text-xs uppercase tracking-widest px-2 py-1 rounded-lg"
+                        style={{ background: "rgba(var(--accent-rgb),0.1)", color: "var(--accent)" }}>
+                        Round {store.round}
+                      </span>
+                      <span className="font-body text-xs" style={{ color: "#4A5568" }}>
+                        ~{store.currentQuestion.answerCount} possible answers
+                      </span>
+                    </>
+                  )}
                 </div>
                 <p className="font-body font-semibold text-base text-white leading-snug">
                   {store.currentQuestion.description}
@@ -182,14 +237,18 @@ export default function GameScreen() {
               {/* My turn — display field (the custom keyboard at the bottom drives it) */}
               {myTurnActive && (
                 <div className="px-5 pb-5 pt-4">
-                  <p className="font-body text-xs mb-2" style={{ color: urgent ? "#FF3B3B" : "#00D4FF" }}>
-                    {urgent ? "⏳ Hurry — type a player name" : "⚽ Your turn — type a player name"}
+                  <p className="font-body text-xs mb-2" style={{ color: urgent ? "#FF3B3B" : "var(--accent)" }}>
+                    {urgent
+                      ? "⏳ Hurry — type a player name"
+                      : store.localMode
+                      ? `⚽ ${activePlayer?.name ?? ""} — pass the phone & answer`
+                      : "⚽ Your turn — type a player name"}
                   </p>
                   <div className="w-full rounded-xl px-4 py-3.5 flex items-center"
                     onClick={() => setKbOpen(true)}
                     style={{
-                      background: "#0F1318", minHeight: 50, cursor: "pointer",
-                      border: `1px solid ${urgent ? "rgba(255,59,59,0.6)" : "rgba(0,212,255,0.3)"}`,
+                      background: "var(--card-2)", minHeight: 50, cursor: "pointer",
+                      border: `1px solid ${urgent ? "rgba(255,59,59,0.6)" : "rgba(var(--accent-rgb),0.3)"}`,
                       transition: "border-color 0.3s ease",
                     }}>
                     {store.inputValue
@@ -238,7 +297,7 @@ export default function GameScreen() {
           turnOrder={store.turnOrder}
           activePlayerId={store.activePlayerId}
           nextPlayerId={nextPlayerId}
-          myPlayerId={store.myPlayerId}
+          myPlayerId={store.localMode ? "" : store.myPlayerId}
           justLostLife={justLostLife}
         />
       )}
@@ -275,12 +334,15 @@ export default function GameScreen() {
         />
       )}
 
+      {/* ── Killer Question intro ───────────────────────────────────────────── */}
+      <AnimatePresence>{showKillerIntro && <KillerIntro />}</AnimatePresence>
+
       {/* ── Result overlay ──────────────────────────────────────────────────── */}
       <ResultOverlay
         show={result.show} phase={result.phase} playerName={result.playerName} correct={result.correct}
         answer={result.answer} question={result.question} sampleAnswers={result.sampleAnswers}
         timedOut={result.timedOut} remainingLives={result.remainingLives}
-        isEliminated={result.isEliminated} nextName={result.nextName}
+        isEliminated={result.isEliminated} nextName={result.nextName} isKiller={result.isKiller}
       />
     </div>
   );

@@ -1,0 +1,213 @@
+"use client";
+// GameEntry — the homepage for a competition (Premier League or World Cup).
+// It only chooses how to play: each mode is its own page (Local / Vs bots live
+// under /killer/{test,wc-test}/{mode}; Network hands off to the /killer lobby).
+// The Prem ↔ World Cup toggle swaps the homepage in place with a dramatic
+// curtain, updating the URL so the back journey stays contextual.
+import { useRef, useState, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useRouter } from "next/navigation";
+import confetti from "canvas-confetti";
+import { useKillerStore } from "@/lib/killerStore";
+import { setVariant, GameVariant } from "@/lib/gameVariant";
+import ExampleQuestions from "./ExampleQuestions";
+
+export default function GameEntry({ initialVariant }: { initialVariant: GameVariant }) {
+  const router = useRouter();
+  const [variant, setVariantState] = useState<GameVariant>(initialVariant);
+  const isWC = variant === "wc";
+  const base = isWC ? "/killer/wc-test" : "/killer/test";
+  const fromTag = isWC ? "wc-test" : "test";
+  const shellRef = useRef<HTMLDivElement>(null);
+
+  // Curtain transition when switching between the Prem & World Cup homepages.
+  const [curtain, setCurtain] = useState<{ active: boolean; to: GameVariant; phase: "cover" | "reveal" }>({ active: false, to: "wc", phase: "cover" });
+
+  // Mirror the active variant into the module + store so theming follows.
+  useEffect(() => {
+    setVariant(variant);
+    useKillerStore.setState({ gameVariant: variant });
+  }, [variant]);
+
+  const switchVariant = useCallback(() => {
+    if (curtain.active) return;
+    setCurtain({ active: true, to: isWC ? "pl" : "wc", phase: "cover" });
+  }, [curtain.active, isWC]);
+
+  return (
+    <div ref={shellRef} className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
+      {/* Background — soft accent glows, tinted per competition */}
+      <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
+        background: isWC
+          ? "radial-gradient(680px circle at 88% 4%, rgba(45,108,255,0.20), transparent 58%), radial-gradient(560px circle at 4% 98%, rgba(46,230,166,0.16), transparent 60%)"
+          : "radial-gradient(620px circle at 88% 2%, rgba(4,245,255,0.16), transparent 56%), radial-gradient(580px circle at 4% 96%, rgba(139,92,246,0.22), transparent 60%), radial-gradient(520px circle at 52% 118%, rgba(0,255,133,0.10), transparent 60%)" }} />
+
+      <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-6 relative">
+
+        {/* Title */}
+        <div className="text-center">
+          {isWC ? (
+            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 56, letterSpacing: "-0.02em" }}>
+              <span className="wc-hero">World Cup</span><br /><span style={{ color: "#fff" }}>Killer</span>
+            </h1>
+          ) : (
+            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 60, letterSpacing: "-0.02em" }}>
+              <span className="pl-hero">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
+            </h1>
+          )}
+          <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "var(--text2)" }}>
+            {isWC ? "World Cup trivia · last man standing" : "Premier League trivia · last man standing"}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <ExampleQuestions variant={variant} />
+
+          <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => router.push(`${base}/local`)} />
+          <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => router.push(`${base}/bots`)} />
+          <ModeButton title="Network game" sub="Host or join a room" emoji="🌐"
+            onClick={() => router.push(isWC ? "/killer?mode=wc&from=wc-test" : "/killer?from=test")} />
+
+          <a href={`/killer/how-to-play?from=${fromTag}`}
+            className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
+            style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
+            How to play
+          </a>
+
+          <VariantToggle isWC={isWC} onToggle={switchVariant} />
+          <p className="text-center font-body" style={{ color: "var(--text2)", fontSize: 11, marginTop: 8 }}>
+            Tap to switch competition
+          </p>
+
+          <div className="flex justify-center mt-3">
+            <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-1.5 rounded-full font-body"
+              style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600 }}>
+              ☕ Support Borky Labs
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Dramatic homepage switch curtain ────────────────────────────────── */}
+      <AnimatePresence>
+        {curtain.active && (() => {
+          const toWC = curtain.to === "wc";
+          const ray = toWC ? "#2EE6A6" : "#04F5FF";
+          const cols = toWC
+            ? ["#00C176", "#2D6CFF", "#FFC93C", "#E63946", "#ffffff"]
+            : ["#04F5FF", "#00FF85", "#2D9CFF", "#8B5CF6", "#ffffff"];
+          return (
+            <motion.div
+              key="curtain"
+              className="fixed inset-0 flex flex-col items-center justify-center"
+              style={{ zIndex: 100, overflow: "hidden",
+                background: toWC
+                  ? "radial-gradient(130% 100% at 50% 35%, #16315F 0%, #0A1A3A 55%, #050D22 100%)"
+                  : "radial-gradient(130% 100% at 50% 35%, #2D1A60 0%, #0E0A24 55%, #070418 100%)" }}
+              initial={{ y: "100%" }}
+              animate={{ y: curtain.phase === "cover" ? "0%" : "-110%" }}
+              transition={{ duration: curtain.phase === "cover" ? 0.55 : 0.62,
+                ease: curtain.phase === "cover" ? [0.16, 1.3, 0.5, 1] : [0.7, 0, 0.84, 0] }}
+              onAnimationComplete={() => {
+                if (curtain.phase === "cover") {
+                  setVariantState(curtain.to);
+                  shellRef.current?.scrollTo({ top: 0 }); // land on the new homepage at the top
+                  try { window.history.replaceState(null, "", toWC ? "/killer/wc-test" : "/killer/test"); } catch {}
+                  confetti({ particleCount: 130, spread: 100, startVelocity: 48, origin: { y: 0.46 }, colors: cols, scalar: 1.1 });
+                  confetti({ particleCount: 60, angle: 60, spread: 75, origin: { x: 0, y: 0.65 }, colors: cols });
+                  confetti({ particleCount: 60, angle: 120, spread: 75, origin: { x: 1, y: 0.65 }, colors: cols });
+                  setTimeout(() => setCurtain((c) => ({ ...c, phase: "reveal" })), 900);
+                } else {
+                  setCurtain({ active: false, to: "wc", phase: "cover" });
+                }
+              }}
+            >
+              {/* spinning rays */}
+              <motion.div animate={{ rotate: 360 }} transition={{ duration: 9, ease: "linear", repeat: Infinity }}
+                style={{ position: "absolute", width: "200vw", height: "200vw", borderRadius: "50%",
+                  background: `repeating-conic-gradient(from 0deg, ${ray}22 0deg 5deg, transparent 5deg 18deg)`,
+                  WebkitMaskImage: "radial-gradient(closest-side, #000 16%, transparent 64%)",
+                  maskImage: "radial-gradient(closest-side, #000 16%, transparent 64%)" }} />
+              {/* shockwave ring */}
+              <motion.div initial={{ scale: 0, opacity: 0.7 }} animate={{ scale: 3.6, opacity: 0 }} transition={{ duration: 1.0, ease: "easeOut", delay: 0.08 }}
+                style={{ position: "absolute", width: 220, height: 220, borderRadius: "50%", border: `3px solid ${ray}` }} />
+              {/* white flash */}
+              <motion.div initial={{ opacity: 0.55 }} animate={{ opacity: 0 }} transition={{ duration: 0.45 }}
+                style={{ position: "absolute", inset: 0, background: "#fff" }} />
+
+              {/* emoji slam */}
+              <motion.div
+                initial={{ scale: 0.1, rotate: -70, opacity: 0 }}
+                animate={{ scale: [0.1, 1.35, 1], rotate: [-70, 14, 0], opacity: 1 }}
+                transition={{ duration: 0.7, times: [0, 0.65, 1], ease: "easeOut" }}
+                style={{ fontSize: 124, lineHeight: 1, position: "relative", filter: `drop-shadow(0 12px 36px ${ray}88)` }}
+              >
+                {toWC ? "🌍" : "⚽"}
+              </motion.div>
+              {/* title slam */}
+              <motion.div
+                initial={{ scale: 1.8, opacity: 0, y: 8 }} animate={{ scale: 1, opacity: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 320, damping: 13, delay: 0.16 }}
+                className="font-display font-black uppercase mt-3 text-center relative" style={{ fontSize: 52, letterSpacing: "-0.02em", lineHeight: 0.9 }}
+              >
+                <span className={toWC ? "wc-hero" : "pl-hero"}>{toWC ? "World Cup" : "Prem"}</span>
+                <br /><span style={{ color: "#fff", textShadow: `0 0 30px ${ray}66` }}>Killer</span>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// All three modes share the same weight: a dark card with a tinted icon tile.
+function ModeButton({ title, sub, emoji, onClick }: { title: string; sub: string; emoji: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="btn-press w-full rounded-2xl"
+      style={{ background: "var(--card)", border: "1px solid var(--line)" }}>
+      <span className="flex items-center gap-4 text-left px-5 py-4 w-full">
+        <span className="flex items-center justify-center flex-shrink-0 rounded-xl"
+          style={{ width: 46, height: 46, fontSize: 24, background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.22)" }}>
+          {emoji}
+        </span>
+        <span className="block">
+          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: "#fff" }}>{title}</span>
+          <span className="font-body text-xs mt-1 block" style={{ color: "var(--text2)" }}>{sub}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+// Creative competition toggle — a sliding knob (ball ⚽ ↔ globe 🌍) that flips
+// between Prem and World Cup, triggering the dramatic switch transition.
+function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void }) {
+  return (
+    <div className="flex justify-center mt-6">
+      <button onClick={onToggle} aria-label="Switch competition"
+        className="btn-press relative flex items-stretch rounded-full"
+        style={{ width: 248, height: 52, background: "var(--card-2)", border: "1px solid var(--line)" }}>
+        <motion.div
+          initial={false}
+          animate={{ left: isWC ? 124 : 4 }}
+          transition={{ type: "spring", stiffness: 480, damping: 30 }}
+          style={{
+            position: "absolute", top: 4, width: 120, height: 42, borderRadius: 999,
+            background: isWC ? "linear-gradient(135deg,#00C176,#2D6CFF)" : "linear-gradient(135deg,#04F5FF,#00FF85)",
+            boxShadow: isWC ? "0 5px 20px rgba(45,108,255,0.45)" : "0 5px 20px rgba(4,245,255,0.4)",
+          }}
+        />
+        <div className="relative flex-1 flex items-center justify-center gap-1.5 font-display font-black uppercase"
+          style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "var(--text3)" : "#06140c" }}>
+          <span style={{ fontSize: 15 }}>⚽</span> Prem
+        </div>
+        <div className="relative flex-1 flex items-center justify-center gap-1.5 font-display font-black uppercase"
+          style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "#06140c" : "var(--text3)" }}>
+          WC <span style={{ fontSize: 15 }}>🌍🏆</span>
+        </div>
+      </button>
+    </div>
+  );
+}

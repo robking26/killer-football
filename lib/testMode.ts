@@ -7,6 +7,11 @@
 // turns, lives, eliminations, the winner screen — is the real game flow.
 import { useKillerStore, KillerPlayer } from "./killerStore";
 import { resetQuestionHistory } from "./killerQuestions";
+import { resetWorldCupHistory } from "./worldCupQuestions";
+import { getVariant } from "./gameVariant";
+import { doBeginTurn } from "./gameLogic";
+
+function randInt<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
 
 const BOT_NAMES = [
   "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana",
@@ -16,6 +21,74 @@ const BOT_NAMES = [
 /** Bot player ids are prefixed so the driver (and turn logic) can spot them. */
 export function isBot(id: string): boolean {
   return id.startsWith("bot-");
+}
+
+// Reset the question history for whichever variant is active.
+function resetHistory(): void {
+  if (getVariant() === "wc") resetWorldCupHistory();
+  else resetQuestionHistory();
+}
+
+// Shared fresh-game state — used by both "vs bots" and "local" setups.
+// killerArmRound lets the quick-test shortcut arm the Killer Question early;
+// otherwise it lands on a random round (3–5), mirroring doStartGame.
+function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean, killerArmRound?: number): void {
+  const turnOrder = players.map((p) => p.id).sort(() => Math.random() - 0.5);
+  resetHistory();
+  useKillerStore.setState({
+    phase: "order_reveal",
+    roomCode: localMode ? "LOCAL" : "TEST",
+    myPlayerId,
+    isHost: true,
+    localMode,
+    dbLoaded: true,
+    pusherConfigured: false,
+
+    players,
+    turnOrder,
+    round: 1,
+    currentTurnIndex: 0,
+    activePlayerId: "",
+    questionNumber: 0,
+    currentQuestion: null,
+    timerStartedAt: null,
+    turnActive: false,
+    turnPhase: "answer",
+    myAnswer: "",
+    inputValue: "",
+
+    usedPlayerIds: [],
+    eightBallAvailable: false,
+    eightBallQuestion: null,
+    eightBallResult: null,
+    eightBallAttempted: false,
+
+    // Killer Question — armed for a random round (or an early override for testing).
+    killerArmRound: killerArmRound ?? randInt([3, 4, 5]),
+    killerAvailable: true,
+    killerArmed: false,
+    killerJustArmed: false,
+    killerTurn: false,
+
+    lastResult: null,
+    winner: null,
+    voteActive: false,
+    votePlayerName: "",
+    votes: {},
+    voteNeeded: 0,
+  });
+}
+
+function mkPlayer(id: string, name: string, isHost: boolean): KillerPlayer {
+  return { id, name, lives: 3, isEliminated: false, isTyping: false, isHost, isSpectating: false };
+}
+
+/** Local pass-and-play: 2–8 human players sharing one device. */
+export function startLocalGame(names: string[]): void {
+  const clean = names.map((n) => n.trim()).filter(Boolean).slice(0, 8);
+  if (clean.length < 2) return;
+  const players = clean.map((name, i) => mkPlayer(`local-${i}`, name, i === 0));
+  launch(players, players[0].id, true);
 }
 
 export interface TestConfig {
@@ -43,53 +116,23 @@ function makeBots(n: number): KillerPlayer[] {
  * renders the normal phase screens; OrderReveal's onDone (doOrderRevealDone)
  * kicks off the first turn because we're the host.
  */
-export function startTestGame(cfg: TestConfig): void {
+export function startTestGame(cfg: TestConfig, killerArmRound?: number): void {
   const spectate = cfg.humanName.trim() === "";
   const bots = makeBots(cfg.botCount);
-  const human: KillerPlayer = {
-    id: "you",
-    name: cfg.humanName.trim() || "You",
-    lives: 3,
-    isEliminated: false,
-    isTyping: false,
-    isHost: true,
-    isSpectating: false,
-  };
+  const human = mkPlayer("you", cfg.humanName.trim() || "You", true);
   const players = spectate ? bots : [human, ...bots];
-  const turnOrder = players.map((p) => p.id).sort(() => Math.random() - 0.5);
+  launch(players, spectate ? "" : "you", false, killerArmRound);
+}
 
-  resetQuestionHistory();
-  useKillerStore.setState({
-    phase: "order_reveal",
-    roomCode: "TEST",
-    myPlayerId: spectate ? "" : "you",
-    isHost: true,
-    dbLoaded: true,
-    pusherConfigured: false,
-
-    players,
-    turnOrder,
-    round: 1,
-    currentTurnIndex: 0,
-    activePlayerId: "",
-    questionNumber: 0,
-    currentQuestion: null,
-    timerStartedAt: null,
-    turnActive: false,
-    myAnswer: "",
-    inputValue: "",
-
-    usedPlayerIds: [],
-    eightBallAvailable: false,
-    eightBallQuestion: null,
-    eightBallResult: null,
-    eightBallAttempted: false,
-
-    lastResult: null,
-    winner: null,
-    voteActive: false,
-    votePlayerName: "",
-    votes: {},
-    voteNeeded: 0,
-  });
+/**
+ * Quick-test shortcut: drop straight into a you-vs-bots game with the Killer
+ * Question being introduced immediately — no draw, no warm-up rounds. The human
+ * is placed first in the order so they're the one offered it right away.
+ */
+export function startKillerTest(humanName = "You"): void {
+  startTestGame({ humanName, botCount: 3, skill: 0.65 }, 1); // arm at round 1
+  const s = useKillerStore.getState();
+  const order = [s.myPlayerId, ...s.turnOrder.filter((id) => id !== s.myPlayerId)];
+  useKillerStore.setState({ phase: "playing", turnOrder: order });
+  doBeginTurn(0, 1); // offers the Killer immediately (round 1 ≥ armRound 1 → intro)
 }

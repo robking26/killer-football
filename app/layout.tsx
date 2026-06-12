@@ -4,6 +4,9 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Prem Killer",
   description: "Premier League football trivia — last man standing",
+  // Stop iOS Safari auto-linking numbers/dates/etc. in the page text — that
+  // mutates the server HTML before React hydrates and crashes on iPhone only.
+  formatDetection: { telephone: false, date: false, address: false, email: false },
   icons: {
     icon: [
       { url: "/favicon.ico" },

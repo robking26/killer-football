@@ -15,8 +15,33 @@ export interface Player {
   internationalCaps: number;
 }
 
+// FIFA World Cup player (public/data/worldcup.json). Carries a `nationality`
+// alias (= country) so it's interchangeable with Player in search/keyboard UI.
+export interface WCPlayer {
+  id: string;
+  name: string;
+  country: string;
+  nationality: string;
+  position: "GK" | "DEF" | "MID" | "FWD";
+  wcGoals: number;
+  wcYellowCards: number;
+  wcRedCards: number;
+  tournaments: number[];
+  wcTournamentCount: number;
+  wcTitles: number[];
+  isChampion: boolean;
+  goldenBoots: number[];
+  scoredAt: number[];
+  continent: string;
+  birthYear: number | null;
+}
+
+import { getVariant } from "./gameVariant";
+
 let _db: Player[] | null = null;
 let _searchIndex: { norm: string; player: Player }[] = [];
+let _wc: WCPlayer[] | null = null;
+let _wcIndex: { norm: string; player: WCPlayer }[] = [];
 
 // Strip diacritics / special letters so "Ødegaard" matches when typing "od",
 // "Cédric" matches "cedric", etc. Applies to every accented/special letter.
@@ -51,10 +76,34 @@ export function getDb(): Player[] {
   return _db ?? [];
 }
 
+// ── World Cup dataset ──────────────────────────────────────────────────────────
+export async function loadWorldCup(): Promise<WCPlayer[]> {
+  if (_wc) return _wc;
+  const res = await fetch("/data/worldcup.json");
+  if (!res.ok) throw new Error("Failed to load World Cup database");
+  const raw = await res.json();
+  const arr: WCPlayer[] = (Array.isArray(raw) ? raw : raw.players ?? []).map(
+    (p: WCPlayer) => ({ ...p, nationality: p.country }),
+  );
+  _wc = arr;
+  _wcIndex = arr.map((p) => ({ norm: normalise(p.name), player: p }));
+  return _wc;
+}
+export function getWCDb(): WCPlayer[] { return _wc ?? []; }
+
+// Search + find route to the active variant's dataset (Player or WCPlayer; both
+// carry id/name/position/nationality, which is all the UI reads).
 export function searchPlayers(query: string, exclude: Set<string>): Player[] {
-  if (!_db || query.trim().length < 2) return [];
+  if (query.trim().length < 2) return [];
   const q = normalise(query);
   if (!q) return [];
+  if (getVariant() === "wc") {
+    return _wcIndex
+      .filter((e) => !exclude.has(e.player.id) && e.norm.includes(q))
+      .slice(0, 8)
+      .map((e) => e.player) as unknown as Player[];
+  }
+  if (!_db) return [];
   return _searchIndex
     .filter((e) => !exclude.has(e.player.id) && e.norm.includes(q))
     .slice(0, 8)
@@ -62,8 +111,14 @@ export function searchPlayers(query: string, exclude: Set<string>): Player[] {
 }
 
 export function findPlayerByName(name: string): Player | undefined {
-  if (!_db) return undefined;
   const n = normalise(name);
+  if (getVariant() === "wc") {
+    const hit = _wc?.find((p) => normalise(p.name) === n)
+      ?? _wc?.find((p) => normalise(p.name).startsWith(n))
+      ?? _wc?.find((p) => normalise(p.name).split(" ").pop() === n);
+    return hit as unknown as Player | undefined;
+  }
+  if (!_db) return undefined;
   return _db.find((p) => normalise(p.name) === n)
     ?? _db.find((p) => normalise(p.name).startsWith(n))
     ?? _db.find((p) => normalise(p.name).split(" ").pop() === n);

@@ -3,7 +3,18 @@
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
 import { useKillerStore, KillerPlayer } from "./killerStore";
 import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
-import { findPlayerByName } from "./players";
+import { generateWorldCupQuestion } from "./worldCupQuestions";
+import { getVariant, setVariant, GameVariant } from "./gameVariant";
+import { findPlayerByName, loadWorldCup, loadPlayers } from "./players";
+
+// Clients adopt the host's variant (PL or World Cup) and load its database so
+// autocomplete works. Safe to call repeatedly.
+function syncVariant(v?: GameVariant) {
+  if (!v || v === getVariant()) return;
+  setVariant(v);
+  useKillerStore.setState({ gameVariant: v });
+  (v === "wc" ? loadWorldCup() : loadPlayers()).catch(() => {});
+}
 import { EVENTS } from "./pusherClient";
 import { send, getChannel } from "./realtime";
 
@@ -31,6 +42,21 @@ export interface ResultDetail {
   timedOut?: boolean;
   remainingLives: number;
   isEliminated: boolean;
+  isKiller?: boolean; // the answer was a Killer Question attempt (drives the dramatic slate)
+}
+
+// ── Killer Question generator ─────────────────────────────────────────────────
+// The gamble: a Killer Question's difficulty is a mystery — it could be gentle
+// or brutal. We roll a pseudo-round across the whole spread and lean on the
+// (calibrated) round engines, so each attempt is genuinely unpredictable.
+function rand<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
+function makeKillerQuestion(): KillerQuestion {
+  const pseudoRound = rand([1, 1, 2, 3, 4, 6, 7, 8, 8]);
+  try {
+    return getVariant() === "wc" ? generateWorldCupQuestion(pseudoRound) : generateQuestion(pseudoRound);
+  } catch {
+    return getVariant() === "wc" ? generateWorldCupQuestion(3) : generateQuestion(3);
+  }
 }
 
 let resultListener: ((r: ResultDetail) => void) | null = null;
@@ -82,6 +108,8 @@ function nextActiveIndex(turnOrder: string[], players: KillerPlayer[], from: num
 }
 
 // ── HOST: begin a turn ─────────────────────────────────────────────────────────
+// If the Killer Question is in play (armed + not yet won) the active player is
+// first offered the choice; otherwise we go straight into a normal answer turn.
 export function doBeginTurn(turnIndex: number, round: number) {
   const { players, turnOrder } = useKillerStore.getState();
   const active = players.filter((p) => !p.isEliminated);
@@ -89,19 +117,57 @@ export function doBeginTurn(turnIndex: number, round: number) {
 
   const idx = nextActiveIndex(turnOrder, players, turnIndex);
   const activeId = turnOrder[idx];
-  // Difficulty is banded by round (rounds 1–3 / 4–5 / 6+).
-  const qNum = useKillerStore.getState().questionNumber;
 
-  let question: ReturnType<typeof generateQuestion>;
-  try {
-    question = generateQuestion(round);
-  } catch (e) {
-    console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
-    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
+  const s = useKillerStore.getState();
+  const offerKiller = s.killerAvailable && s.killerArmRound > 0 && round >= s.killerArmRound;
+
+  if (offerKiller) {
+    const justArmed = !s.killerArmed; // first time it's ever offered → play the intro
+    console.log("[beginTurn] offer killer", { idx, round, justArmed });
+    useKillerStore.setState({
+      currentQuestion: null,
+      currentTurnIndex: idx,
+      activePlayerId: activeId,
+      round,
+      turnPhase: "offer",
+      turnActive: false,
+      killerTurn: false,
+      killerArmed: true,
+      killerJustArmed: justArmed,
+      timerStartedAt: null,
+      myAnswer: "",
+      inputValue: "",
+    });
+    send(EVENTS.KILLER_OFFER, {
+      activePlayerId: activeId, turnIndex: idx, round, justArmed,
+      usedPlayerIds: useKillerStore.getState().usedPlayerIds,
+    });
+    if (timerHandle) clearTimeout(timerHandle);
+    // Generous decision window (after the one-off intro); auto-plays-on if idle.
+    const decisionMs = (justArmed ? 4200 : 0) + 16000;
+    timerHandle = setTimeout(() => doResolveKiller(activeId, false), decisionMs);
+    return;
+  }
+
+  doStartAnswerTurn(idx, activeId, round, false);
+}
+
+// ── HOST: open the actual answering turn (normal or Killer Question) ───────────
+function doStartAnswerTurn(idx: number, activeId: string, round: number, killer: boolean) {
+  let question: KillerQuestion;
+  if (killer) {
+    question = makeKillerQuestion();
+  } else {
+    try {
+      question = getVariant() === "wc" ? generateWorldCupQuestion(round) : generateQuestion(round);
+    } catch (e) {
+      console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
+      question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
+    }
   }
   const timerStartedAt = Date.now();
-
-  console.log("[beginTurn]", { idx, round, q: question.description, n: question.answerCount });
+  const qNum = useKillerStore.getState().questionNumber;
+  console.log("[beginTurn]", { idx, round, killer, q: question.description, n: question.answerCount });
 
   useKillerStore.setState({
     currentQuestion: question,
@@ -109,7 +175,10 @@ export function doBeginTurn(turnIndex: number, round: number) {
     activePlayerId: activeId,
     round,
     questionNumber: qNum + 1,
+    turnPhase: "answer",
     turnActive: true,
+    killerTurn: killer,
+    killerJustArmed: false,
     timerStartedAt,
     myAnswer: "",
     inputValue: "",
@@ -123,11 +192,30 @@ export function doBeginTurn(turnIndex: number, round: number) {
     round,
     timerStartedAt,
     timerDuration: 30000,
+    killerTurn: killer,
     usedPlayerIds: useKillerStore.getState().usedPlayerIds,
   });
 
   if (timerHandle) clearTimeout(timerHandle);
   timerHandle = setTimeout(() => doHandleResult(activeId, "", false, true, question), 30500);
+}
+
+// ── HOST: resolve the active player's Killer-Question choice ───────────────────
+export function doResolveKiller(playerId: string, takeKiller: boolean) {
+  const s = useKillerStore.getState();
+  if (!s.isHost || s.turnPhase !== "offer" || s.activePlayerId !== playerId) return;
+  if (timerHandle) clearTimeout(timerHandle);
+  doStartAnswerTurn(s.currentTurnIndex, playerId, s.round, takeKiller && s.killerAvailable);
+}
+
+// The active player (or their device) takes or declines the Killer Question.
+export function chooseKiller(takeKiller: boolean) {
+  const s = useKillerStore.getState();
+  if (s.turnPhase !== "offer") return;
+  const meId = s.localMode ? s.activePlayerId : s.myPlayerId;
+  if (!meId || s.activePlayerId !== meId) return;
+  if (s.isHost) doResolveKiller(meId, takeKiller);
+  else send(EVENTS.KILLER_CHOICE, { playerId: meId, takeKiller });
 }
 
 // ── HOST: process an answer ────────────────────────────────────────────────────
@@ -142,6 +230,7 @@ export function doHandleResult(
   const s = useKillerStore.getState();
   if (!s.turnActive) return;
 
+  const isKiller = s.killerTurn;
   const question = qOverride ?? s.currentQuestion!;
   const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
 
@@ -151,6 +240,12 @@ export function doHandleResult(
   const priorElim = s.players.filter((p) => p.isEliminated).length;
   const updPlayers = s.players.map((p) => {
     if (p.id !== playerId) return p;
+    if (isKiller) {
+      // Killer rules: right → +1 life (cap 5); wrong → instant elimination,
+      // however many lives they had.
+      if (correct) return { ...p, lives: Math.min(p.lives + 1, 5) };
+      return { ...p, lives: 0, isEliminated: true, isSpectating: true, eliminatedAt: p.eliminatedAt ?? priorElim + 1 };
+    }
     const lives = correct ? p.lives : p.lives - 1;
     const eliminated = lives <= 0;
     return {
@@ -163,9 +258,16 @@ export function doHandleResult(
   });
   const player = updPlayers.find((p) => p.id === playerId)!;
 
-  console.log("[result]", { playerId, correct, timedOut, lives: player.lives, out: player.isEliminated });
+  console.log("[result]", { playerId, correct, timedOut, isKiller, lives: player.lives, out: player.isEliminated });
 
-  useKillerStore.setState({ turnActive: false, players: updPlayers });
+  // A correct Killer answer wins it for the whole game — it can't be taken again.
+  const killerWon = isKiller && correct;
+  useKillerStore.setState({
+    turnActive: false,
+    players: updPlayers,
+    killerTurn: false,
+    ...(killerWon ? { killerAvailable: false } : {}),
+  });
 
   const detail: ResultDetail = {
     playerId,
@@ -177,11 +279,12 @@ export function doHandleResult(
     timedOut,
     remainingLives: player.lives,
     isEliminated: player.isEliminated,
+    isKiller,
   };
 
   // Host shows the overlay locally; clients get it via the broadcast below.
   emitResult(detail);
-  send(EVENTS.ANSWER_RESULT, detail);
+  send(EVENTS.ANSWER_RESULT, { ...detail, killerAvailable: useKillerStore.getState().killerAvailable });
 
   const remaining = updPlayers.filter((p) => !p.isEliminated);
   if (remaining.length === 1) {
@@ -202,7 +305,7 @@ export function doHandleResult(
     const wrapped = nextIdx <= fresh.currentTurnIndex;
     const newRound = wrapped ? fresh.round + 1 : fresh.round;
     doBeginTurn(nextIdx, newRound);
-  }, 5700);
+  }, isKiller ? 6900 : 5700);
 }
 
 // ── HOST: start the game from the lobby ────────────────────────────────────────
@@ -211,11 +314,13 @@ export function doStartGame() {
   const active = s.players.filter((p) => !p.isEliminated);
   const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
   resetQuestionHistory();
+  const killerArmRound = rand([3, 4, 5]); // mystery: which round the Killer appears
   useKillerStore.setState({
     turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
     usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
+    turnPhase: "answer", killerArmRound, killerAvailable: true, killerArmed: false, killerJustArmed: false, killerTurn: false,
   });
-  send(EVENTS.ORDER_REVEAL, { order, players: s.players });
+  send(EVENTS.ORDER_REVEAL, { order, players: s.players, variant: getVariant(), killerArmRound });
 }
 
 // ── Called when the order reveal animation finishes (all devices) ─────────────
@@ -228,7 +333,9 @@ export function doOrderRevealDone() {
 // ── Submit an answer (host validates locally, clients send to host) ───────────
 export function sendAnswer(name: string) {
   const s = useKillerStore.getState();
-  const me = s.players.find((p) => p.id === s.myPlayerId);
+  // In local pass-and-play, the device answers on behalf of whoever's turn it is.
+  const answererId = s.localMode ? s.activePlayerId : s.myPlayerId;
+  const me = s.players.find((p) => p.id === answererId);
   if (!me || !s.turnActive) return;
 
   if (s.isHost) {
@@ -305,6 +412,12 @@ export function doPlayAgain() {
     eightBallAvailable: false,
     eightBallQuestion: null,
     eightBallResult: null,
+    turnPhase: "answer",
+    killerArmRound: rand([3, 4, 5]),
+    killerAvailable: true,
+    killerArmed: false,
+    killerJustArmed: false,
+    killerTurn: false,
   }));
 }
 
@@ -331,28 +444,34 @@ export function initBindings() {
       isEliminated: false, isTyping: false, isHost: false, isSpectating: false,
     }];
     useKillerStore.setState({ players: updated });
-    send(EVENTS.GAME_STATE, { players: updated });
+    send(EVENTS.GAME_STATE, { players: updated, variant: getVariant() });
   });
 
-  // ── GAME_STATE — clients sync the canonical player list ────────────────────
-  ch.bind(EVENTS.GAME_STATE, (data: { players?: KillerPlayer[] }) => {
+  // ── GAME_STATE — clients sync the canonical player list + variant ──────────
+  ch.bind(EVENTS.GAME_STATE, (data: { players?: KillerPlayer[]; variant?: GameVariant }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host is the source of truth
+    syncVariant(data.variant);
     if (data.players) useKillerStore.setState({ players: data.players });
   });
 
   // ── ORDER_REVEAL — clients follow the host into the reveal ─────────────────
-  ch.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[] }) => {
+  ch.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[]; variant?: GameVariant; killerArmRound?: number }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return;
-    useKillerStore.setState({ turnOrder: data.order, players: data.players, phase: "order_reveal" });
+    syncVariant(data.variant);
+    useKillerStore.setState({
+      turnOrder: data.order, players: data.players, phase: "order_reveal",
+      turnPhase: "answer", killerArmRound: data.killerArmRound ?? 0,
+      killerAvailable: true, killerArmed: false, killerJustArmed: false, killerTurn: false,
+    });
   });
 
   // ── QUESTION_START — clients render the new question + timer ──────────────
   ch.bind(EVENTS.QUESTION_START, (data: {
     activePlayerId: string;
     question: { description: string; answerCount: number; difficulty: number };
-    turnIndex: number; round: number; timerStartedAt: number; usedPlayerIds?: string[];
+    turnIndex: number; round: number; timerStartedAt: number; usedPlayerIds?: string[]; killerTurn?: boolean;
   }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host already set its own state
@@ -367,12 +486,44 @@ export function initBindings() {
       },
       currentTurnIndex: data.turnIndex,
       round: data.round,
+      turnPhase: "answer",
       turnActive: true,
+      killerTurn: !!data.killerTurn,
+      killerJustArmed: false,
       timerStartedAt: data.timerStartedAt,
       myAnswer: "",
       eightBallResult: null,
       ...(data.usedPlayerIds ? { usedPlayerIds: data.usedPlayerIds } : {}),
     });
+  });
+
+  // ── KILLER_OFFER — clients show the choice / intro for the active player ────
+  ch.bind(EVENTS.KILLER_OFFER, (data: {
+    activePlayerId: string; turnIndex: number; round: number; justArmed: boolean; usedPlayerIds?: string[];
+  }) => {
+    const s = useKillerStore.getState();
+    if (s.isHost) return;
+    useKillerStore.setState({
+      phase: "playing",
+      activePlayerId: data.activePlayerId,
+      currentTurnIndex: data.turnIndex,
+      round: data.round,
+      turnPhase: "offer",
+      turnActive: false,
+      killerTurn: false,
+      killerArmed: true,
+      killerJustArmed: data.justArmed,
+      currentQuestion: null,
+      timerStartedAt: null,
+      ...(data.usedPlayerIds ? { usedPlayerIds: data.usedPlayerIds } : {}),
+    });
+  });
+
+  // ── KILLER_CHOICE — host resolves the active player's decision ─────────────
+  ch.bind(EVENTS.KILLER_CHOICE, (data: { playerId: string; takeKiller: boolean }) => {
+    const s = useKillerStore.getState();
+    if (!s.isHost) return;
+    doResolveKiller(data.playerId, data.takeKiller);
   });
 
   // ── SUBMIT_ANSWER — host validates a client's answer ───────────────────────
@@ -384,11 +535,14 @@ export function initBindings() {
   });
 
   // ── ANSWER_RESULT — clients update lives + show the overlay ────────────────
-  ch.bind(EVENTS.ANSWER_RESULT, (data: ResultDetail) => {
+  ch.bind(EVENTS.ANSWER_RESULT, (data: ResultDetail & { killerAvailable?: boolean }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host already emitted locally
     useKillerStore.setState((prev) => ({
       turnActive: false,
+      turnPhase: "answer",
+      killerTurn: false,
+      ...(typeof data.killerAvailable === "boolean" ? { killerAvailable: data.killerAvailable } : {}),
       players: prev.players.map((p) =>
         p.id === data.playerId
           ? { ...p, lives: data.remainingLives, isEliminated: data.isEliminated, isSpectating: data.isEliminated }
@@ -399,7 +553,7 @@ export function initBindings() {
         playerName: data.playerName,
         correct: data.correct,
         answer: data.answer,
-        lifeChange: data.correct ? 0 : -1,
+        lifeChange: data.isKiller ? (data.correct ? 1 : -data.remainingLives) : data.correct ? 0 : -1,
       },
     }));
     emitResult(data);
