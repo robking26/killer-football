@@ -1,5 +1,7 @@
 "use client";
+import { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import confetti from "canvas-confetti";
 
 interface Props {
   show: boolean;
@@ -13,6 +15,7 @@ interface Props {
   remainingLives?: number;
   isEliminated?: boolean;
   nextName?: string;
+  isKiller?: boolean;
 }
 
 export default function ResultOverlay({
@@ -27,12 +30,30 @@ export default function ResultOverlay({
   remainingLives = 0,
   isEliminated,
   nextName,
+  isKiller,
 }: Props) {
-  // Accent + headline per outcome
-  const accent = correct ? "var(--accent)" : "#FF3B3B";
-  const headline = isEliminated ? "Eliminated" : correct ? "Correct!" : timedOut ? "Time's Up" : "Wrong!";
-  const bigEmoji = isEliminated ? "💀" : correct ? "🎯" : "💔";
-  const subline = isEliminated
+  const killerWin = !!isKiller && correct;
+  const killerLoss = !!isKiller && !correct;
+
+  // A golden confetti storm when someone conquers the Killer Question.
+  useEffect(() => {
+    if (show && phase === "result" && killerWin) {
+      const cols = ["#FFC93C", "#FFE08A", "#00FF85", "#ffffff"];
+      confetti({ particleCount: 150, spread: 115, startVelocity: 52, origin: { y: 0.42 }, colors: cols, scalar: 1.1 });
+      confetti({ particleCount: 60, angle: 60, spread: 70, origin: { x: 0, y: 0.6 }, colors: cols });
+      confetti({ particleCount: 60, angle: 120, spread: 70, origin: { x: 1, y: 0.6 }, colors: cols });
+    }
+  }, [show, phase, killerWin]);
+
+  // Accent + headline per outcome — the Killer Question gets its own dramatic look.
+  const accent = isKiller ? (correct ? "#FFC93C" : "#FF2846") : correct ? "var(--accent)" : "#FF3B3B";
+  const headline = killerWin ? "Killer Slain!" : killerLoss ? "Killed" : isEliminated ? "Eliminated" : correct ? "Correct!" : timedOut ? "Time's Up" : "Wrong!";
+  const bigEmoji = killerWin ? "⚔️" : killerLoss ? "☠️" : isEliminated ? "💀" : correct ? "🎯" : "💔";
+  const subline = killerWin
+    ? `${playerName} conquered the Killer Question`
+    : killerLoss
+    ? `The Killer took ${playerName} — eliminated`
+    : isEliminated
     ? `${playerName} is out of the game`
     : correct
     ? `${playerName} survives the round`
@@ -61,6 +82,13 @@ export default function ResultOverlay({
                 transition={{ type: "spring", stiffness: 260, damping: 22 }}
                 className="w-full max-w-sm text-center"
               >
+                {isKiller && (
+                  <motion.p
+                    initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
+                    className="font-display font-black uppercase mb-1" style={{ fontSize: 13, letterSpacing: "0.3em", color: accent }}>
+                    ☠️ Killer Question
+                  </motion.p>
+                )}
                 {/* Big dramatic emoji */}
                 <motion.div
                   initial={{ scale: 0.2, rotate: isEliminated ? -25 : 0 }}
@@ -90,8 +118,19 @@ export default function ResultOverlay({
 
                 <p className="font-body text-sm mt-2" style={{ color: "#8A93A2" }}>{subline}</p>
 
+                {killerWin && (
+                  <motion.div
+                    initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: "spring", stiffness: 300, damping: 14, delay: 0.25 }}
+                    className="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-full"
+                    style={{ background: "rgba(0,255,133,0.12)", border: "1px solid rgba(0,255,133,0.4)" }}>
+                    <span className="font-display font-black uppercase text-lg" style={{ color: "#3DF59B" }}>+1 Life</span>
+                    <span style={{ fontSize: 18 }}>❤️</span>
+                  </motion.div>
+                )}
+
                 {/* Lives */}
-                {!isEliminated && (
+                {!isEliminated && !killerWin && (
                   <div className="flex justify-center items-center gap-1.5 mt-4">
                     {Array.from({ length: Math.min(Math.max(3, remainingLives + (correct ? 0 : 1)), 5) }).map((_, i) => {
                       const lost = !correct && i === remainingLives; // the heart just broken

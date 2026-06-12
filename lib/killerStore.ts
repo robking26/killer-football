@@ -53,6 +53,17 @@ export interface GameState {
   timerStartedAt: number | null; // ms timestamp
   timerDuration: number; // ms, always 30000
   turnActive: boolean;
+  turnPhase: "offer" | "answer"; // "offer" = active player is choosing the Killer Question
+
+  // Killer Question — a high-stakes optional question. Becomes available from a
+  // random round (killerArmRound, 3–5). On each turn the active player may take
+  // it: right → +1 life; wrong → instant elimination. It can only be won once
+  // in the whole game (killerAvailable flips false once someone gets it right).
+  killerArmRound: number;   // 0 until set; round at which it first becomes offerable
+  killerAvailable: boolean; // not yet won — still in play
+  killerArmed: boolean;     // the dramatic intro has fired (offered at least once)
+  killerJustArmed: boolean; // transient: trigger the intro animation on all devices
+  killerTurn: boolean;      // the current answer turn is a Killer Question attempt
 
   // 8-ball
   eightBallAvailable: boolean;
@@ -139,6 +150,13 @@ export const useKillerStore = create<GameState>((set, get) => ({
   timerStartedAt: null,
   timerDuration: 30000,
   turnActive: false,
+  turnPhase: "answer",
+
+  killerArmRound: 0,
+  killerAvailable: false,
+  killerArmed: false,
+  killerJustArmed: false,
+  killerTurn: false,
 
   eightBallAvailable: false,
   eightBallQuestion: null,

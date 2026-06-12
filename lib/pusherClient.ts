@@ -29,12 +29,14 @@ export const EVENTS = {
   ANSWER_RESULT: "answer-result",
   PLAYER_ELIMINATED: "player-eliminated",
   EIGHT_BALL_UPDATE: "eight-ball-update",
+  KILLER_OFFER: "killer-offer",
   GAME_OVER: "game-over",
   ORDER_REVEAL: "order-reveal",
 
   // Client → host (via trigger API)
   PLAYER_JOIN: "client-player-join",
   SUBMIT_ANSWER: "client-submit-answer",
+  KILLER_CHOICE: "client-killer-choice",
   REQUEST_EIGHT_BALL: "client-request-eight-ball",
   TYPING_START: "client-typing-start",
   TYPING_STOP: "client-typing-stop",
