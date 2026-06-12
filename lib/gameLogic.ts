@@ -230,7 +230,9 @@ export function doOrderRevealDone() {
 // ── Submit an answer (host validates locally, clients send to host) ───────────
 export function sendAnswer(name: string) {
   const s = useKillerStore.getState();
-  const me = s.players.find((p) => p.id === s.myPlayerId);
+  // In local pass-and-play, the device answers on behalf of whoever's turn it is.
+  const answererId = s.localMode ? s.activePlayerId : s.myPlayerId;
+  const me = s.players.find((p) => p.id === answererId);
   if (!me || !s.turnActive) return;
 
   if (s.isHost) {

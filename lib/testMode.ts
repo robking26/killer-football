@@ -7,6 +7,8 @@
 // turns, lives, eliminations, the winner screen — is the real game flow.
 import { useKillerStore, KillerPlayer } from "./killerStore";
 import { resetQuestionHistory } from "./killerQuestions";
+import { resetWorldCupHistory } from "./worldCupQuestions";
+import { getVariant } from "./gameVariant";
 
 const BOT_NAMES = [
   "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana",
@@ -16,6 +18,64 @@ const BOT_NAMES = [
 /** Bot player ids are prefixed so the driver (and turn logic) can spot them. */
 export function isBot(id: string): boolean {
   return id.startsWith("bot-");
+}
+
+// Reset the question history for whichever variant is active.
+function resetHistory(): void {
+  if (getVariant() === "wc") resetWorldCupHistory();
+  else resetQuestionHistory();
+}
+
+// Shared fresh-game state — used by both "vs bots" and "local" setups.
+function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean): void {
+  const turnOrder = players.map((p) => p.id).sort(() => Math.random() - 0.5);
+  resetHistory();
+  useKillerStore.setState({
+    phase: "order_reveal",
+    roomCode: localMode ? "LOCAL" : "TEST",
+    myPlayerId,
+    isHost: true,
+    localMode,
+    dbLoaded: true,
+    pusherConfigured: false,
+
+    players,
+    turnOrder,
+    round: 1,
+    currentTurnIndex: 0,
+    activePlayerId: "",
+    questionNumber: 0,
+    currentQuestion: null,
+    timerStartedAt: null,
+    turnActive: false,
+    myAnswer: "",
+    inputValue: "",
+
+    usedPlayerIds: [],
+    eightBallAvailable: false,
+    eightBallQuestion: null,
+    eightBallResult: null,
+    eightBallAttempted: false,
+
+    lastResult: null,
+    winner: null,
+    voteActive: false,
+    votePlayerName: "",
+    votes: {},
+    voteNeeded: 0,
+  });
+}
+
+function mkPlayer(id: string, name: string, isHost: boolean): KillerPlayer {
+  return { id, name, lives: 3, isEliminated: false, isTyping: false, isHost, isSpectating: false };
+}
+
+/** Local pass-and-play: 2–8 human players sharing one device. */
+export function startLocalGame(names: string[]): void {
+  const clean = names.map((n) => n.trim()).filter(Boolean).slice(0, 8);
+  if (clean.length < 2) return;
+  const players = clean.map((name, i) => mkPlayer(`local-${i}`, name, i === 0));
+  launch(players, players[0].id, true);
 }
 
 export interface TestConfig {
@@ -46,50 +106,7 @@ function makeBots(n: number): KillerPlayer[] {
 export function startTestGame(cfg: TestConfig): void {
   const spectate = cfg.humanName.trim() === "";
   const bots = makeBots(cfg.botCount);
-  const human: KillerPlayer = {
-    id: "you",
-    name: cfg.humanName.trim() || "You",
-    lives: 3,
-    isEliminated: false,
-    isTyping: false,
-    isHost: true,
-    isSpectating: false,
-  };
+  const human = mkPlayer("you", cfg.humanName.trim() || "You", true);
   const players = spectate ? bots : [human, ...bots];
-  const turnOrder = players.map((p) => p.id).sort(() => Math.random() - 0.5);
-
-  resetQuestionHistory();
-  useKillerStore.setState({
-    phase: "order_reveal",
-    roomCode: "TEST",
-    myPlayerId: spectate ? "" : "you",
-    isHost: true,
-    dbLoaded: true,
-    pusherConfigured: false,
-
-    players,
-    turnOrder,
-    round: 1,
-    currentTurnIndex: 0,
-    activePlayerId: "",
-    questionNumber: 0,
-    currentQuestion: null,
-    timerStartedAt: null,
-    turnActive: false,
-    myAnswer: "",
-    inputValue: "",
-
-    usedPlayerIds: [],
-    eightBallAvailable: false,
-    eightBallQuestion: null,
-    eightBallResult: null,
-    eightBallAttempted: false,
-
-    lastResult: null,
-    winner: null,
-    voteActive: false,
-    votePlayerName: "",
-    votes: {},
-    voteNeeded: 0,
-  });
+  launch(players, spectate ? "" : "you", false);
 }

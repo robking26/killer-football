@@ -53,10 +53,13 @@ export default function GameScreen() {
 
   const activePlayer  = store.getActivePlayer();
   const myPlayer      = store.getMyPlayer();
-  const isMyTurn      = store.isMyTurn();
+  // Local pass-and-play: the device always represents the active player.
+  const isMyTurn      = store.localMode ? store.turnActive : store.isMyTurn();
   const nextPlayerId  = nextInOrder(store.turnOrder, store.players, store.activePlayerId);
   const nextPlayer    = store.players.find((p) => p.id === nextPlayerId) ?? null;
-  const myTurnActive  = isMyTurn && store.turnActive && !!myPlayer && !myPlayer.isEliminated;
+  const myTurnActive  = store.localMode
+    ? (store.turnActive && !!activePlayer && !activePlayer.isEliminated)
+    : (isMyTurn && store.turnActive && !!myPlayer && !myPlayer.isEliminated);
 
   // Reset urgency at the start of each turn.
   useEffect(() => { setUrgent(false); }, [store.timerStartedAt]);
@@ -183,7 +186,11 @@ export default function GameScreen() {
               {myTurnActive && (
                 <div className="px-5 pb-5 pt-4">
                   <p className="font-body text-xs mb-2" style={{ color: urgent ? "#FF3B3B" : "var(--accent)" }}>
-                    {urgent ? "⏳ Hurry — type a player name" : "⚽ Your turn — type a player name"}
+                    {urgent
+                      ? "⏳ Hurry — type a player name"
+                      : store.localMode
+                      ? `⚽ ${activePlayer?.name ?? ""} — pass the phone & answer`
+                      : "⚽ Your turn — type a player name"}
                   </p>
                   <div className="w-full rounded-xl px-4 py-3.5 flex items-center"
                     onClick={() => setKbOpen(true)}
@@ -238,7 +245,7 @@ export default function GameScreen() {
           turnOrder={store.turnOrder}
           activePlayerId={store.activePlayerId}
           nextPlayerId={nextPlayerId}
-          myPlayerId={store.myPlayerId}
+          myPlayerId={store.localMode ? "" : store.myPlayerId}
           justLostLife={justLostLife}
         />
       )}

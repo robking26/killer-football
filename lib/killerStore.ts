@@ -34,6 +34,7 @@ export interface GameState {
   roomCode: string;
   myPlayerId: string;
   isHost: boolean;
+  localMode: boolean; // single-device pass-and-play (everyone answers on one phone)
   dbLoaded: boolean;
   pusherConfigured: boolean;
 
@@ -120,6 +121,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   roomCode: "",
   myPlayerId: "",
   isHost: false,
+  localMode: false,
   dbLoaded: false,
   pusherConfigured: false,
 
