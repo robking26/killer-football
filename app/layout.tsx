@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.footballkiller.com"),
-  title: "Prem Killer",
+  title: "Football Killer",
   description: "Outlast everyone in this Premier League trivia showdown. One wrong answer and you're out. Can you survive?",
   openGraph: { title: "Prem Killer", description: "Last one standing wins. How long can you survive the Premier League trivia gauntlet?", type: "website", images: ["/og-prem.png"] },
   twitter: { card: "summary_large_image", title: "Prem Killer", description: "Last one standing wins. How long can you survive the Premier League trivia gauntlet?", images: ["/og-prem.png"] },
