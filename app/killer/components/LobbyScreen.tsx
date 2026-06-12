@@ -7,9 +7,11 @@ import { initBindings } from "@/lib/gameLogic";
 import { EVENTS } from "@/lib/pusherClient";
 import PlayerAvatar from "./PlayerAvatar";
 import ExampleQuestions from "./ExampleQuestions";
+import { GameVariant } from "@/lib/gameVariant";
 
 interface Props {
   onGameStart: () => void;
+  variant?: GameVariant;
 }
 
 function generateRoomCode(): string {
@@ -23,8 +25,9 @@ function generatePlayerId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-export default function LobbyScreen({ onGameStart }: Props) {
+export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   const store = useKillerStore();
+  const isWC = variant === "wc";
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
   const [nameInput, setNameInput] = useState("");
   const [codeInput, setCodeInput] = useState("");
@@ -138,13 +141,13 @@ export default function LobbyScreen({ onGameStart }: Props) {
       <div className="flex flex-col items-center justify-center h-full px-6">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
           <div className="text-center mb-8">
-            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: "clamp(48px, 13vw, 80px)", letterSpacing: "-0.02em" }}>
-              <span className="gradient-text">PREM</span>
+            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: isWC ? "clamp(40px, 11vw, 66px)" : "clamp(48px, 13vw, 80px)", letterSpacing: "-0.02em" }}>
+              <span className={isWC ? "wc-hero" : "gradient-text"}>{isWC ? "WORLD CUP" : "PREM"}</span>
               <br />
               <span style={{ color: "#fff" }}>KILLER</span>
             </h1>
             <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "#4A5568" }}>
-              Last man standing · Premier League trivia
+              {isWC ? "Last man standing · World Cup trivia" : "Last man standing · Premier League trivia"}
             </p>
           </div>
           {!store.pusherConfigured && (
@@ -153,13 +156,15 @@ export default function LobbyScreen({ onGameStart }: Props) {
             </div>
           )}
 
-          <div className="mb-6">
-            <ExampleQuestions />
-          </div>
+          {!isWC && (
+            <div className="mb-6">
+              <ExampleQuestions />
+            </div>
+          )}
 
           <button
             className="btn-press w-full py-5 rounded-2xl mb-4 font-display font-black text-2xl uppercase tracking-wide"
-            style={{ background: "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)", color: "#080A0F" }}
+            style={{ background: "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)", color: "#080A0F" }}
             onClick={() => setMode("create")}
           >
             Create Room
@@ -167,7 +172,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
           <button
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase tracking-wide"
-            style={{ background: "#161B23", color: "#fff", border: "1px solid #1E2530" }}
+            style={{ background: "var(--card)", color: "#fff", border: "1px solid var(--line)" }}
             onClick={() => setMode("join")}
           >
             Join Room
@@ -175,14 +180,14 @@ export default function LobbyScreen({ onGameStart }: Props) {
 
           <a href="/killer/how-to-play"
             className="btn-press block text-center py-3.5 mt-4 rounded-2xl font-body font-semibold text-sm"
-            style={{ background: "transparent", color: "#9BA3B8", border: "1px solid #1E2530" }}>
+            style={{ background: "transparent", color: "#9BA3B8", border: "1px solid var(--line)" }}>
             How to play
           </a>
 
           <div className="flex justify-center mt-6">
             <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-1.5 rounded-full font-body"
-              style={{ height: 34, padding: "0 16px", background: "#0F1318", border: "1px solid #1E2530", color: "#4A5568", fontSize: 12, fontWeight: 600 }}>
+              style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "#4A5568", fontSize: 12, fontWeight: 600 }}>
               ☕ Support Borky Labs
             </a>
           </div>
@@ -217,7 +222,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
           <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Your Name</label>
           <input
             className="w-full rounded-2xl px-5 py-4 mb-4 font-body text-white text-lg"
-            style={{ background: "#161B23", border: "1px solid #1E2530" }}
+            style={{ background: "var(--card)", border: "1px solid var(--line)" }}
             placeholder="Enter your name"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
@@ -231,7 +236,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
               <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Room Code</label>
               <input
                 className="w-full rounded-2xl px-5 py-4 mb-6 font-display font-black text-3xl text-center tracking-widest text-white uppercase"
-                style={{ background: "#161B23", border: "1px solid #1E2530" }}
+                style={{ background: "var(--card)", border: "1px solid var(--line)" }}
                 placeholder="XXXX"
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 4))}
@@ -247,9 +252,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
           <button
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
             style={{
-              background: ready ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
+              background: ready ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)" : "var(--card)",
               color: ready ? "#080A0F" : "#4A5568",
-              border: "1px solid #1E2530",
+              border: "1px solid var(--line)",
               marginTop: fromLink ? 8 : 0,
             }}
             onClick={() => joinRoom()}
@@ -293,7 +298,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
           <label className="font-body text-xs uppercase tracking-widest mb-2 block" style={{ color: "#4A5568" }}>Your Name (Host)</label>
           <input
             className="w-full rounded-2xl px-5 py-4 mb-6 font-body text-white text-lg"
-            style={{ background: "#161B23", border: "1px solid #1E2530" }}
+            style={{ background: "var(--card)", border: "1px solid var(--line)" }}
             placeholder="Enter your name"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
@@ -305,9 +310,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
             className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase"
             style={{
               background: nameInput.trim()
-                ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
+                ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)" : "var(--card)",
               color: nameInput.trim() ? "#080A0F" : "#4A5568",
-              border: "1px solid #1E2530",
+              border: "1px solid var(--line)",
             }}
             onClick={createRoom}
             disabled={connecting || !nameInput.trim()}
@@ -332,9 +337,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
           <button
             className="btn-press flex items-center gap-2 px-4 py-3 rounded-2xl font-body font-bold text-sm"
             style={{
-              background: copied ? "rgba(0,212,255,0.15)" : "#161B23",
-              border: copied ? "1px solid rgba(0,212,255,0.4)" : "1px solid #1E2530",
-              color: copied ? "#00D4FF" : "#fff",
+              background: copied ? "rgba(var(--accent-rgb),0.15)" : "var(--card)",
+              border: copied ? "1px solid rgba(var(--accent-rgb),0.4)" : "1px solid var(--line)",
+              color: copied ? "var(--accent)" : "#fff",
               transition: "all 0.2s",
               minWidth: "80px",
             }}
@@ -368,8 +373,10 @@ export default function LobbyScreen({ onGameStart }: Props) {
             style={{ background: "#25D366" }}
             onClick={() => {
               const origin = typeof window !== "undefined" ? window.location.origin : "";
-              const url = `${origin}/killer?room=${store.roomCode}`;
-              const msg = `⚽🏆 Join my *Prem Killer* room!\n\nTap to join: ${url}\n\n(or enter room code *${store.roomCode}* at ${origin}/killer)`;
+              const q = isWC ? `?room=${store.roomCode}&mode=wc` : `?room=${store.roomCode}`;
+              const url = `${origin}/killer${q}`;
+              const game = isWC ? "World Cup Killer" : "Prem Killer";
+              const msg = `⚽🏆 Join my *${game}* room!\n\nTap to join: ${url}\n\n(or enter room code *${store.roomCode}*)`;
               window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
             }}
           >
@@ -379,7 +386,7 @@ export default function LobbyScreen({ onGameStart }: Props) {
           </button>
 
           {/* Player count */}
-          <div className="rounded-2xl px-3 py-2 text-center flex-shrink-0" style={{ background: "#161B23", border: "1px solid #1E2530" }}>
+          <div className="rounded-2xl px-3 py-2 text-center flex-shrink-0" style={{ background: "var(--card)", border: "1px solid var(--line)" }}>
             <p className="font-display font-black text-2xl text-white leading-none">{store.players.length}</p>
             <p className="font-body text-xs" style={{ color: "#4A5568" }}>/ 8</p>
           </div>
@@ -401,9 +408,9 @@ export default function LobbyScreen({ onGameStart }: Props) {
           className="btn-press w-full py-5 rounded-2xl font-display font-black text-2xl uppercase tracking-wide"
           style={{
             background: store.players.length >= 2
-              ? "linear-gradient(135deg, #00D4FF 0%, #0090CC 100%)" : "#161B23",
+              ? "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%)" : "var(--card)",
             color: store.players.length >= 2 ? "#080A0F" : "#4A5568",
-            border: store.players.length >= 2 ? "none" : "1px solid #1E2530",
+            border: store.players.length >= 2 ? "none" : "1px solid var(--line)",
           }}
           onClick={store.players.length >= 2 ? onGameStart : undefined}
           disabled={store.players.length < 2}
@@ -433,8 +440,8 @@ function PlayerList({ players, canRemove, onRemove, myId }: {
             transition={{ delay: i * 0.05 }}
             className="flex items-center justify-between rounded-2xl px-4 py-3"
             style={{
-              background: "#161B23",
-              border: p.id === myId ? "1px solid rgba(0,212,255,0.3)" : "1px solid #1E2530",
+              background: "var(--card)",
+              border: p.id === myId ? "1px solid rgba(var(--accent-rgb),0.3)" : "1px solid var(--line)",
             }}
           >
             <div className="flex items-center gap-3">
@@ -442,7 +449,7 @@ function PlayerList({ players, canRemove, onRemove, myId }: {
               <div>
                 <p className="font-body font-semibold text-sm text-white">{p.name}</p>
                 {p.isHost && (
-                  <p className="font-body text-xs" style={{ color: "#00D4FF" }}>Host</p>
+                  <p className="font-body text-xs" style={{ color: "var(--accent)" }}>Host</p>
                 )}
               </div>
             </div>
@@ -456,7 +463,7 @@ function PlayerList({ players, canRemove, onRemove, myId }: {
                 <button
                   onClick={() => onRemove(p.id)}
                   className="w-6 h-6 rounded-full flex items-center justify-center font-body text-xs"
-                  style={{ background: "#1E2530", color: "#4A5568" }}
+                  style={{ background: "var(--line)", color: "#4A5568" }}
                 >
                   ✕
                 </button>

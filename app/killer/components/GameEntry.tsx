@@ -123,10 +123,9 @@ export default function GameEntry({ variant }: { variant: GameVariant }) {
             <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} />
             <ModeButton
               title="Network game"
-              sub={isWC ? "Coming soon" : "Host or join a room"}
+              sub="Host or join a room"
               emoji="🌐"
-              disabled={isWC}
-              onClick={() => router.push("/killer")}
+              onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")}
             />
 
             <a href={isWC ? "/killer/test" : "/killer/wc-test"}

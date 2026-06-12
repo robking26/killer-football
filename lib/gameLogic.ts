@@ -4,8 +4,17 @@
 import { useKillerStore, KillerPlayer } from "./killerStore";
 import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
 import { generateWorldCupQuestion } from "./worldCupQuestions";
-import { getVariant } from "./gameVariant";
-import { findPlayerByName } from "./players";
+import { getVariant, setVariant, GameVariant } from "./gameVariant";
+import { findPlayerByName, loadWorldCup, loadPlayers } from "./players";
+
+// Clients adopt the host's variant (PL or World Cup) and load its database so
+// autocomplete works. Safe to call repeatedly.
+function syncVariant(v?: GameVariant) {
+  if (!v || v === getVariant()) return;
+  setVariant(v);
+  useKillerStore.setState({ gameVariant: v });
+  (v === "wc" ? loadWorldCup() : loadPlayers()).catch(() => {});
+}
 import { EVENTS } from "./pusherClient";
 import { send, getChannel } from "./realtime";
 
@@ -217,7 +226,7 @@ export function doStartGame() {
     turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
     usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
   });
-  send(EVENTS.ORDER_REVEAL, { order, players: s.players });
+  send(EVENTS.ORDER_REVEAL, { order, players: s.players, variant: getVariant() });
 }
 
 // ── Called when the order reveal animation finishes (all devices) ─────────────
@@ -335,20 +344,22 @@ export function initBindings() {
       isEliminated: false, isTyping: false, isHost: false, isSpectating: false,
     }];
     useKillerStore.setState({ players: updated });
-    send(EVENTS.GAME_STATE, { players: updated });
+    send(EVENTS.GAME_STATE, { players: updated, variant: getVariant() });
   });
 
-  // ── GAME_STATE — clients sync the canonical player list ────────────────────
-  ch.bind(EVENTS.GAME_STATE, (data: { players?: KillerPlayer[] }) => {
+  // ── GAME_STATE — clients sync the canonical player list + variant ──────────
+  ch.bind(EVENTS.GAME_STATE, (data: { players?: KillerPlayer[]; variant?: GameVariant }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host is the source of truth
+    syncVariant(data.variant);
     if (data.players) useKillerStore.setState({ players: data.players });
   });
 
   // ── ORDER_REVEAL — clients follow the host into the reveal ─────────────────
-  ch.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[] }) => {
+  ch.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[]; variant?: GameVariant }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return;
+    syncVariant(data.variant);
     useKillerStore.setState({ turnOrder: data.order, players: data.players, phase: "order_reveal" });
   });
 
