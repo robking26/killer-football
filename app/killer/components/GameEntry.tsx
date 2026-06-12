@@ -342,10 +342,9 @@ function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void
       <button onClick={onToggle} aria-label="Switch competition"
         className="btn-press relative flex items-stretch rounded-full"
         style={{ width: 248, height: 52, background: "var(--card-2)", border: "1px solid var(--line)" }}>
-        {/* sliding knob (shimmering foil on the World Cup side) */}
+        {/* sliding knob */}
         <motion.div
           initial={false}
-          className={isWC ? "foil" : ""}
           animate={{ left: isWC ? 124 : 4 }}
           transition={{ type: "spring", stiffness: 480, damping: 30 }}
           style={{
@@ -358,9 +357,9 @@ function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void
           style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "var(--text3)" : "#06140c" }}>
           <span style={{ fontSize: 15 }}>⚽</span> Prem
         </div>
-        <div className="relative flex-1 flex items-center justify-center gap-1.5 font-display font-black uppercase"
-          style={{ zIndex: 1, fontSize: 14, letterSpacing: "0.02em", color: isWC ? "#06140c" : "var(--text3)" }}>
-          World <span style={{ fontSize: 15 }}>🌍</span>
+        <div className="relative flex-1 flex items-center justify-center gap-1 font-display font-black uppercase"
+          style={{ zIndex: 1, fontSize: 12, letterSpacing: "0.01em", color: isWC ? "#06140c" : "var(--text3)" }}>
+          World Cup <span style={{ fontSize: 13 }}>🌍🏆</span>
         </div>
       </button>
     </div>
