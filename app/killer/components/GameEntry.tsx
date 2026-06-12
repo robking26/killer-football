@@ -3,7 +3,7 @@
 // Three ways to play: Local (pass-and-play, up to 8 on one device), Vs bots
 // (you + AI), or Network (host/join a room). Local + Vs bots run on this device;
 // Network hands off to the existing realtime lobby at /killer.
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
@@ -32,6 +32,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   const router = useRouter();
   const [variant, setVariantState] = useState<GameVariant>(initialVariant);
   const isWC = variant === "wc";
+  const shellRef = useRef<HTMLDivElement>(null);
 
   const [dbReady, setDbReady] = useState(false);
   const [screen, setScreen] = useState<Screen>("home");
@@ -108,7 +109,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
 
   // ── Setup / home shell ────────────────────────────────────────────────────────
   return (
-    <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
+    <div ref={shellRef} className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
       {/* Background — soft accent glows, tinted per competition */}
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
         background: isWC
@@ -285,6 +286,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
               onAnimationComplete={() => {
                 if (curtain.phase === "cover") {
                   setVariantState(curtain.to); setScreen("home"); setMode(null);
+                  shellRef.current?.scrollTo({ top: 0 }); // land on the new homepage at the top
                   try { window.history.replaceState(null, "", toWC ? "/killer/wc-test" : "/killer/test"); } catch {}
                   // celebratory burst
                   confetti({ particleCount: 130, spread: 100, startVelocity: 48, origin: { y: 0.46 }, colors: cols, scalar: 1.1 });
