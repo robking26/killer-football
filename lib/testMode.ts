@@ -15,9 +15,20 @@ import { doBeginTurn } from "./gameLogic";
 function randInt<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
 
 const BOT_NAMES = [
-  "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana",
-  "Iggy", "Jonel", "Kira", "Luca", "Mara",
+  "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana", "Iggy", "Jonel",
+  "Kira", "Luca", "Mara", "Nico", "Otis", "Priya", "Quinn", "Remy", "Sasha",
+  "Theo", "Uma", "Vito", "Wren", "Yusuf", "Zola", "Bea", "Cass", "Enzo", "Fern",
+  "Gio", "Indi", "Juno", "Kit", "Lena", "Milo", "Noor", "Ozzy", "Pia", "Rex",
 ];
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
 /** Bot player ids are prefixed so the driver (and turn logic) can spot them. */
 export function isBot(id: string): boolean {
@@ -102,7 +113,7 @@ export interface TestConfig {
 }
 
 function makeBots(n: number): KillerPlayer[] {
-  const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
+  const names = shuffle(BOT_NAMES); // fresh random names every game
   return Array.from({ length: n }, (_, i) => ({
     id: `bot-${i + 1}`,
     name: `${names[i % names.length]} (AI)`,
