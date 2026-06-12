@@ -68,13 +68,6 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
           <ModeButton title="Network game" sub="Host or join a room" emoji="🌐"
             onClick={() => router.push(isWC ? "/killer?mode=wc&from=wc-test" : "/killer?from=test")} />
 
-          {/* Dev quick-link — jump straight into a game with the Killer introduced. */}
-          <button onClick={() => router.push(`${base}/bots?killer=1`)}
-            className="btn-press w-full rounded-xl py-3 flex items-center justify-center gap-2 font-display font-black uppercase text-sm mt-0.5"
-            style={{ background: "rgba(255,59,90,0.10)", border: "1px solid rgba(255,59,90,0.4)", color: "#FF5A74" }}>
-            ☠️ Test the Killer Question
-          </button>
-
           <a href={`/killer/how-to-play?from=${fromTag}`}
             className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
             style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
