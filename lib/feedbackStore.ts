@@ -9,6 +9,7 @@ export interface Feedback {
   message: string;
   name?: string;
   email?: string;
+  emailConsent?: boolean; // ticked = OK to email for marketing/updates
   contact?: string; // legacy single-field records
   variant?: string;
   ts: number;

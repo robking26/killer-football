@@ -43,7 +43,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   const items = await listFeedback();
   const counts = items.reduce((a, f) => { a[f.type] = (a[f.type] || 0) + 1; return a; }, {} as Record<string, number>);
-  const emails = Array.from(new Set(items.map((f) => f.email).filter(Boolean))) as string[];
+  // Marketing list = only emails where the person ticked the consent box.
+  const emails = Array.from(new Set(items.filter((f) => f.emailConsent && f.email).map((f) => f.email))) as string[];
 
   return (
     <Gate>
@@ -71,7 +72,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {/* Collected emails — a copyable list for marketing */}
       {emails.length > 0 && (
         <div style={{ marginTop: 18, background: "#140E2C", border: "1px solid #2F2656", borderRadius: 14, padding: 14 }}>
-          <div style={{ fontSize: 12, color: "#B6B0D2", marginBottom: 8 }}>📧 Email list ({emails.length}) — tap/select to copy</div>
+          <div style={{ fontSize: 12, color: "#B6B0D2", marginBottom: 8 }}>📧 Marketing list ({emails.length}) — opted-in emails only · tap/select to copy</div>
           <div style={{ fontSize: 12.5, color: "#fff", userSelect: "all", WebkitUserSelect: "all", wordBreak: "break-all", lineHeight: 1.7 }}>{emails.join(", ")}</div>
         </div>
       )}
@@ -95,7 +96,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <div style={{ fontSize: 14, color: "#fff", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{f.message}</div>
                 <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8, fontSize: 12, color: "#9aa" }}>
                   {(f.name || f.contact) && <span>👤 {f.name || f.contact}</span>}
-                  {f.email && <span>✉️ <a href={`mailto:${f.email}`} style={{ color: "#04F5FF", textDecoration: "none" }}>{f.email}</a></span>}
+                  {f.email && (
+                    <span>✉️ <a href={`mailto:${f.email}`} style={{ color: "#04F5FF", textDecoration: "none" }}>{f.email}</a>
+                      {f.emailConsent
+                        ? <span style={{ color: "#3DF59B", marginLeft: 6 }}>✓ opted in</span>
+                        : <span style={{ color: "#6b6690", marginLeft: 6 }}>(reply only)</span>}
+                    </span>
+                  )}
                 </div>
               </div>
             );

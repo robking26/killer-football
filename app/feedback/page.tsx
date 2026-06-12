@@ -12,6 +12,7 @@ export default function FeedbackPage() {
   const [message, setMessage] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -31,7 +32,7 @@ export default function FeedbackPage() {
       const r = await fetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, message: message.trim(), name: name.trim(), email: email.trim(), variant: isWC ? "worldcup" : "prem" }),
+        body: JSON.stringify({ type, message: message.trim(), name: name.trim(), email: email.trim(), emailConsent: consent && !!email.trim(), variant: isWC ? "worldcup" : "prem" }),
       });
       if (!r.ok) throw new Error();
       setSent(true);
@@ -93,6 +94,20 @@ export default function FeedbackPage() {
             <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Email <span style={{ textTransform: "none", letterSpacing: 0 }}>(optional — only if you&apos;d like a reply)</span></p>
             <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" inputMode="email" autoCapitalize="off" autoCorrect="off" maxLength={200} placeholder="you@example.com"
               className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
+
+            <button type="button" onClick={() => setConsent((c) => !c)}
+              className="flex items-start gap-3 mt-3 text-left w-full" style={{ opacity: email.trim() ? 1 : 0.5 }}>
+              <span className="flex-shrink-0 flex items-center justify-center rounded-md" style={{
+                width: 22, height: 22, marginTop: 1,
+                background: consent ? "var(--accent)" : "var(--card-2)",
+                border: consent ? "1px solid var(--accent)" : "1px solid var(--line)",
+                color: "#08121f", fontSize: 14, fontWeight: 900 }}>
+                {consent ? "✓" : ""}
+              </span>
+              <span className="font-body text-xs" style={{ color: "var(--text2)", lineHeight: 1.5 }}>
+                It&apos;s OK to email me occasional updates about Killer (new features, competitions). No spam, and you can opt out any time.
+              </span>
+            </button>
 
             {error && <p className="font-body text-sm mt-3" style={{ color: "#FF3B3B" }}>{error}</p>}
 
