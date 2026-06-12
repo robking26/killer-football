@@ -375,7 +375,8 @@ export function doLeaveGame() {
     // Vote only matters if 2+ players remain to vote
     send(EVENTS.PLAYER_DISCONNECTED, { playerName: me.name, leftPlayerId: me.id, needed: others.length });
   }
-  window.location.href = "/killer";
+  // Back to the homepage for the active competition (not the network lobby).
+  window.location.href = getVariant() === "wc" ? "/killer/wc-test" : "/killer/test";
 }
 
 // ── Cast a vote (continue / end) ───────────────────────────────────────────────
