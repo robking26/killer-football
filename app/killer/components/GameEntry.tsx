@@ -18,7 +18,6 @@ import GameScreen from "./GameScreen";
 import WinnerScreen from "./WinnerScreen";
 import BotDriver from "./BotDriver";
 import ExampleQuestions from "./ExampleQuestions";
-import HoloShimmer from "./HoloShimmer";
 
 const SKILLS = [
   { label: "Rookie", value: 0.4 },
@@ -110,36 +109,49 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   // ── Setup / home shell ────────────────────────────────────────────────────────
   return (
     <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
+      {/* Background — bold geometric energy for World Cup, soft glows for Prem */}
+      {isWC && <div className="wc-zigzag" style={{ position: "fixed", inset: 0, pointerEvents: "none", opacity: 0.6 }} />}
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
         background: isWC
-          ? "radial-gradient(700px circle at 88% 6%, rgba(45,108,255,0.16), transparent 60%), radial-gradient(560px circle at 4% 96%, rgba(0,193,118,0.14), transparent 60%)"
+          ? "radial-gradient(680px circle at 88% 4%, rgba(45,108,255,0.20), transparent 58%), radial-gradient(560px circle at 4% 98%, rgba(46,230,166,0.16), transparent 60%)"
           : "radial-gradient(620px circle at 88% 2%, rgba(4,245,255,0.16), transparent 56%), radial-gradient(580px circle at 4% 96%, rgba(139,92,246,0.22), transparent 60%), radial-gradient(520px circle at 52% 118%, rgba(0,255,133,0.10), transparent 60%)" }} />
 
       <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-6 relative">
 
         {/* Title */}
-        <div className="text-center">
-          {isWC ? (
-            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 54, letterSpacing: "-0.02em" }}>
-              <span className="wc-hero">World Cup</span><br /><span style={{ color: "#fff" }}>Killer</span>
-            </h1>
-          ) : (
-            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 60, letterSpacing: "-0.02em" }}>
-              <span className="pl-hero">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
-            </h1>
+        <div className="relative flex flex-col items-center">
+          {isWC && (
+            <>
+              <div className="wc-sunburst" style={{ position: "absolute", left: "50%", top: -52, width: 360, height: 360, transform: "translateX(-50%)", borderRadius: "50%", opacity: 0.5, WebkitMaskImage: "radial-gradient(closest-side, #000 22%, transparent 68%)", maskImage: "radial-gradient(closest-side, #000 22%, transparent 68%)", pointerEvents: "none", zIndex: 0 }} />
+              <div style={{ position: "absolute", left: "50%", top: -6, width: 320, height: 170, transform: "translateX(-50%)", background: "radial-gradient(60% 72% at 50% 46%, rgba(8,10,30,0.86), transparent 76%)", pointerEvents: "none", zIndex: 0 }} />
+            </>
           )}
-          <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "var(--text2)" }}>
-            {isWC ? "World Cup trivia · last man standing" : "Premier League trivia · last man standing"}
-          </p>
+          <div className="relative text-center" style={{ zIndex: 1 }}>
+            {isWC ? (
+              <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 56, letterSpacing: "-0.02em" }}>
+                <span className="wc-hero">World Cup</span><br /><span style={{ color: "#fff", textShadow: "0 2px 14px rgba(0,0,0,0.7)" }}>Killer</span>
+              </h1>
+            ) : (
+              <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 60, letterSpacing: "-0.02em" }}>
+                <span className="pl-hero">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
+              </h1>
+            )}
+            <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "var(--text2)" }}>
+              {isWC ? "World Cup trivia · last man standing" : "Premier League trivia · last man standing"}
+            </p>
+          </div>
         </div>
 
         {screen === "home" && (
           <div className="flex flex-col gap-3">
             <ExampleQuestions variant={variant} />
 
-            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary holo={isWC} />
-            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} holo={isWC} />
-            <ModeButton title="Network game" sub="Host or join a room" emoji="🌐" holo={isWC}
+            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")}
+              primary={!isWC} tint={isWC ? "linear-gradient(135deg, #2EE6A6, #00B894)" : undefined} />
+            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")}
+              tint={isWC ? "linear-gradient(135deg, #2D6CFF, #7C4DFF)" : undefined} />
+            <ModeButton title="Network game" sub="Host or join a room" emoji="🌐"
+              tint={isWC ? "linear-gradient(135deg, #FFC93C, #FF7A1A)" : undefined}
               onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")} />
 
             <VariantToggle isWC={isWC} onToggle={switchVariant} />
@@ -251,8 +263,6 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
                 }
               }}
             >
-              {/* holographic glitter backdrop (World Cup celebration) */}
-              {toWC && <HoloShimmer density="lg" opacity={0.5} />}
               {/* spinning rays */}
               <motion.div animate={{ rotate: 360 }} transition={{ duration: 9, ease: "linear", repeat: Infinity }}
                 style={{ position: "absolute", width: "200vw", height: "200vw", borderRadius: "50%",
@@ -292,25 +302,25 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   );
 }
 
-function ModeButton({ title, sub, emoji, onClick, primary, disabled, holo }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean; holo?: boolean }) {
-  // World Cup buttons are holographic-sticker style; Prem keeps the accent fill.
-  const usePrimary = primary && !holo;
+// `tint` = a bold flat-colour block (World Cup), with dark ink. Otherwise the
+// Prem accent fill (primary) or a dark card.
+function ModeButton({ title, sub, emoji, onClick, primary, disabled, tint }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean; tint?: string }) {
+  const bold = !!tint || primary;
   return (
     <button onClick={disabled ? undefined : onClick} disabled={disabled}
       className="btn-press w-full rounded-2xl"
       style={{
         position: "relative", overflow: "hidden",
-        background: usePrimary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
-        border: usePrimary ? "none" : holo ? "1px solid rgba(255,255,255,0.16)" : "1px solid var(--line)",
+        background: tint ? tint : primary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
+        border: bold ? "none" : "1px solid var(--line)",
         opacity: disabled ? 0.5 : 1,
-        boxShadow: holo ? "0 6px 24px rgba(0,0,0,0.45)" : undefined,
+        boxShadow: tint ? "0 8px 22px rgba(0,0,0,0.4), inset 0 -4px 0 rgba(0,0,0,0.18)" : undefined,
       }}>
-      {holo && <HoloShimmer density="sm" opacity={primary ? 0.75 : 0.55} />}
-      <span className="flex items-center gap-4 text-left px-5 py-4 w-full" style={{ position: "relative", zIndex: 3 }}>
-        <span style={{ fontSize: 26, filter: holo ? "drop-shadow(0 1px 4px rgba(0,0,0,0.6))" : undefined }}>{emoji}</span>
+      <span className="flex items-center gap-4 text-left px-5 py-4 w-full" style={{ position: "relative", zIndex: 2 }}>
+        <span style={{ fontSize: 27 }}>{emoji}</span>
         <span className="block">
-          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: usePrimary ? "#06140C" : "#fff", textShadow: holo ? "0 1px 6px rgba(0,0,0,0.55)" : undefined }}>{title}</span>
-          <span className="font-body text-xs mt-1 block" style={{ color: usePrimary ? "rgba(6,20,12,0.78)" : holo ? "rgba(255,255,255,0.82)" : "var(--text2)" }}>{sub}</span>
+          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: bold ? "#0A0A14" : "#fff" }}>{title}</span>
+          <span className="font-body text-xs mt-1 block font-semibold" style={{ color: bold ? "rgba(10,10,20,0.74)" : "var(--text2)" }}>{sub}</span>
         </span>
       </span>
     </button>

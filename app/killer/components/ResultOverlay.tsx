@@ -1,7 +1,5 @@
 "use client";
 import { motion, AnimatePresence } from "framer-motion";
-import { useKillerStore } from "@/lib/killerStore";
-import HoloShimmer from "./HoloShimmer";
 
 interface Props {
   show: boolean;
@@ -30,7 +28,6 @@ export default function ResultOverlay({
   isEliminated,
   nextName,
 }: Props) {
-  const isWC = useKillerStore((s) => s.gameVariant) === "wc";
   // Accent + headline per outcome
   const accent = correct ? "var(--accent)" : "#FF3B3B";
   const headline = isEliminated ? "Eliminated" : correct ? "Correct!" : timedOut ? "Time's Up" : "Wrong!";
@@ -53,10 +50,6 @@ export default function ResultOverlay({
           className="fixed inset-0 z-50 flex items-center justify-center px-6"
           style={{ background: isEliminated ? "rgba(4,5,8,0.94)" : "rgba(8,10,15,0.9)", backdropFilter: "blur(10px)" }}
         >
-          {/* World Cup holographic glitter behind the slate */}
-          {isWC && !isEliminated && phase === "result" && (
-            <HoloShimmer density="lg" opacity={correct ? 0.38 : 0.16} style={{ zIndex: 0 }} />
-          )}
           <AnimatePresence mode="wait">
             {phase === "result" ? (
               // ── STATE A: the result for the player who just answered ──────────
