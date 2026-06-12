@@ -82,21 +82,21 @@ export default function FeedbackPage() {
             </div>
 
             <p className="font-body text-xs uppercase tracking-widest mt-5 mb-2" style={{ color: "var(--text2)" }}>Your name</p>
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="What should we call you?"
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Your name"
               className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
 
             <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Your message</p>
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6}
-              placeholder={type === "bug" ? "What happened? What were you doing when it broke?" : "What's on your mind?"}
+              placeholder={type === "bug" ? "Bug details" : type === "other" ? "Your comments" : "Your feedback"}
               className="w-full rounded-xl px-4 py-3 font-body text-white text-sm"
               style={{ background: "var(--card-2)", border: "1px solid var(--line)", resize: "vertical", minHeight: 120 }} />
 
-            <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Email <span style={{ textTransform: "none", letterSpacing: 0 }}>(optional — only if you&apos;d like a reply)</span></p>
+            <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Email <span style={{ textTransform: "none", letterSpacing: 0 }}>(optional for a reply)</span></p>
             <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" inputMode="email" autoCapitalize="off" autoCorrect="off" maxLength={200} placeholder="you@example.com"
               className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
 
             <button type="button" onClick={() => setConsent((c) => !c)}
-              className="btn-press flex items-center gap-3 mt-3 text-left w-full rounded-xl px-4 py-3.5"
+              className="flex items-center gap-3 mt-3 text-left w-full rounded-xl px-4 py-3.5"
               style={{
                 background: consent ? "rgba(var(--accent-rgb),0.14)" : "var(--card-2)",
                 border: consent ? "2px solid var(--accent)" : "2px solid var(--line)",

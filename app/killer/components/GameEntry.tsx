@@ -61,6 +61,8 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
         </div>
 
         <div className="flex flex-col gap-3">
+          <VariantToggle isWC={isWC} onToggle={switchVariant} />
+
           <ExampleQuestions variant={variant} />
 
           <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => router.push(`${base}/bots`)} />
@@ -73,11 +75,6 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
             How to play
           </a>
-
-          <VariantToggle isWC={isWC} onToggle={switchVariant} />
-          <p className="text-center font-body" style={{ color: "var(--text2)", fontSize: 11, marginTop: 8 }}>
-            Tap to switch competition
-          </p>
 
           <div className="flex justify-center flex-wrap gap-2 mt-3">
             <a href={`/feedback?from=${fromTag}`}
@@ -190,7 +187,7 @@ function ModeButton({ title, sub, emoji, onClick }: { title: string; sub: string
 // between Prem and World Cup, triggering the dramatic switch transition.
 function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void }) {
   return (
-    <div className="flex justify-center mt-6">
+    <div className="flex justify-center">
       <button onClick={onToggle} aria-label="Switch competition"
         className="btn-press relative flex items-stretch rounded-full"
         style={{ width: 248, height: 52, background: "var(--card-2)", border: "1px solid var(--line)" }}>
