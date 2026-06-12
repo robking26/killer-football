@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { KillerQuestion } from "./killerQuestions";
 import { GameVariant } from "./gameVariant";
+import { Difficulty } from "./difficulty";
 
 export type GamePhase =
   | "home"
@@ -37,6 +38,7 @@ export interface GameState {
   isHost: boolean;
   localMode: boolean; // single-device pass-and-play (everyone answers on one phone)
   gameVariant: GameVariant; // reactive mirror of the active variant (for theming)
+  difficulty: Difficulty;   // rookie / decent / brutal — question hardness + hint visibility
   dbLoaded: boolean;
   pusherConfigured: boolean;
 
@@ -136,6 +138,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   isHost: false,
   localMode: false,
   gameVariant: "pl",
+  difficulty: "decent",
   dbLoaded: false,
   pusherConfigured: false,
 

@@ -170,20 +170,22 @@ export default function GameScreen() {
             <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} onUrgentChange={setUrgent} haptics={isMyTurn} />
           )}
         </div>
-        {/* Difficulty strip */}
+        {/* Difficulty strip — reflects the actual question hardness */}
+        {(() => { const qd = store.currentQuestion?.difficulty ?? 1; return (
         <div className="flex items-center gap-2 pb-3">
           <div className="flex gap-1">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-1 rounded-full" style={{ width: 18,
-                background: i < Math.min(Math.ceil(store.round / 2), 8)
-                  ? store.round <= 4 ? "var(--accent)" : store.round <= 6 ? "#FFB800" : "#FF3B3B"
+                background: i < qd
+                  ? qd <= 3 ? "var(--accent)" : qd <= 5 ? "#FFB800" : "#FF3B3B"
                   : "var(--line)" }} />
             ))}
           </div>
           <span className="font-body text-xs" style={{ color: "#4A5568" }}>
-            {store.round <= 2 ? "Easy" : store.round <= 4 ? "Medium" : store.round <= 6 ? "Hard" : "Brutal"}
+            {qd <= 2 ? "Easy" : qd <= 4 ? "Medium" : qd <= 6 ? "Hard" : "Brutal"}
           </span>
         </div>
+        ); })()}
       </div>
 
       {/* ── Scrollable body ─────────────────────────────────────────────────── */}

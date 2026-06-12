@@ -9,6 +9,8 @@ import { EVENTS } from "@/lib/pusherClient";
 import { primeHaptics } from "@/lib/haptics";
 import PlayerAvatar from "./PlayerAvatar";
 import NameField from "./NameField";
+import DifficultyPicker from "./DifficultyPicker";
+import { Difficulty } from "@/lib/difficulty";
 import { GameVariant } from "@/lib/gameVariant";
 
 interface Props {
@@ -41,6 +43,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [fromLink, setFromLink] = useState(false);
+  const [difficulty, setDifficulty] = useState<Difficulty>("decent");
 
   // Deep link: /{prem,worldcup}/network?room=CODE enters the lobby automatically.
   useEffect(() => {
@@ -78,7 +81,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
       isEliminated: false, isTyping: false, isHost: true, isSpectating: false,
     };
 
-    useKillerStore.setState({ roomCode: code, myPlayerId: playerId, isHost: true, players: [hostPlayer] });
+    useKillerStore.setState({ roomCode: code, myPlayerId: playerId, isHost: true, players: [hostPlayer], difficulty });
 
     if (isConfigured()) {
       const ok = await connectRoom(code);
@@ -88,7 +91,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
     setConnecting(false);
     useKillerStore.setState({ phase: "lobby" });
     setMode("create");
-  }, [nameInput]);
+  }, [nameInput, difficulty]);
 
   // ── Join room (client) ──────────────────────────────────────────────────────
   const joinRoom = useCallback(async (nameArg?: string, codeArg?: string) => {
@@ -151,6 +154,9 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
       <Setup onBack={() => setMode("choose")} title="Create room" sub="You're the host — invite up to 8 players to join.">
         <Field label="Your name">
           <NameField value={nameInput} onChange={setNameInput} maxLength={20} placeholder="Enter your name" />
+        </Field>
+        <Field label="Difficulty">
+          <DifficultyPicker value={difficulty} onChange={setDifficulty} />
         </Field>
         <StartButton disabled={connecting || !nameInput.trim()} onClick={createRoom}
           label={connecting ? "Creating…" : "Create room ⚽"} />

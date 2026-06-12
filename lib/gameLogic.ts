@@ -5,6 +5,7 @@ import { useKillerStore, KillerPlayer, GamePhase } from "./killerStore";
 import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
 import { generateWorldCupQuestion } from "./worldCupQuestions";
 import { getVariant, setVariant, GameVariant } from "./gameVariant";
+import { Difficulty, effectiveRound } from "./difficulty";
 import { findPlayerByName, loadWorldCup, loadPlayers } from "./players";
 
 // Clients adopt the host's variant (PL or World Cup) and load its database so
@@ -35,6 +36,7 @@ interface SyncPayload {
   timerStartedAt: number | null;
   usedPlayerIds: string[];
   winner: KillerPlayer | null;
+  difficulty: Difficulty;
   question: { description: string; answerCount: number; difficulty: number } | null;
 }
 
@@ -47,7 +49,7 @@ function broadcastSyncState() {
     activePlayerId: s.activePlayerId, currentTurnIndex: s.currentTurnIndex, round: s.round,
     turnActive: s.turnActive, turnPhase: s.turnPhase, killerTurn: s.killerTurn,
     killerArmRound: s.killerArmRound, killerAvailable: s.killerAvailable, killerArmed: s.killerArmed,
-    timerStartedAt: s.timerStartedAt, usedPlayerIds: s.usedPlayerIds, winner: s.winner,
+    timerStartedAt: s.timerStartedAt, usedPlayerIds: s.usedPlayerIds, winner: s.winner, difficulty: s.difficulty,
     question: q ? { description: q.description, answerCount: q.answerCount, difficulty: q.difficulty } : null,
   };
   send(EVENTS.SYNC_STATE, payload);
@@ -203,8 +205,10 @@ function doStartAnswerTurn(idx: number, activeId: string, round: number, killer:
   if (killer) {
     question = makeKillerQuestion();
   } else {
+    // The chosen difficulty maps the real round to an easier one (rookie/decent).
+    const er = effectiveRound(round, useKillerStore.getState().difficulty);
     try {
-      question = getVariant() === "wc" ? generateWorldCupQuestion(round) : generateQuestion(round);
+      question = getVariant() === "wc" ? generateWorldCupQuestion(er) : generateQuestion(er);
     } catch (e) {
       console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
       question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
@@ -365,7 +369,7 @@ export function doStartGame() {
     usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
     turnPhase: "answer", killerArmRound, killerAvailable: true, killerArmed: false, killerJustArmed: false, killerTurn: false,
   });
-  send(EVENTS.ORDER_REVEAL, { order, players: s.players, variant: getVariant(), killerArmRound });
+  send(EVENTS.ORDER_REVEAL, { order, players: s.players, variant: getVariant(), killerArmRound, difficulty: s.difficulty });
 }
 
 // ── Called when the order reveal animation finishes (all devices) ─────────────
@@ -513,7 +517,7 @@ export function initBindings() {
   });
 
   // ── ORDER_REVEAL — clients follow the host into the reveal ─────────────────
-  ch.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[]; variant?: GameVariant; killerArmRound?: number }) => {
+  ch.bind(EVENTS.ORDER_REVEAL, (data: { order: string[]; players: KillerPlayer[]; variant?: GameVariant; killerArmRound?: number; difficulty?: Difficulty }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return;
     syncVariant(data.variant);
@@ -521,6 +525,7 @@ export function initBindings() {
       turnOrder: data.order, players: data.players, phase: "order_reveal",
       turnPhase: "answer", killerArmRound: data.killerArmRound ?? 0,
       killerAvailable: true, killerArmed: false, killerJustArmed: false, killerTurn: false,
+      ...(data.difficulty ? { difficulty: data.difficulty } : {}),
     });
   });
 
@@ -657,6 +662,7 @@ export function initBindings() {
       timerStartedAt: d.timerStartedAt,
       usedPlayerIds: d.usedPlayerIds,
       winner: d.winner,
+      difficulty: d.difficulty,
       currentQuestion: d.question
         ? { description: d.question.description, answers: [], difficulty: d.question.difficulty, answerCount: d.question.answerCount }
         : null,

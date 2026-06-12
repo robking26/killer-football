@@ -24,7 +24,8 @@ interface Props {
 }
 
 export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions, onPickSuggestion }: Props) {
-  const { inputValue, setInput } = useKillerStore();
+  const { inputValue, setInput, difficulty } = useKillerStore();
+  const showDetails = difficulty !== "brutal"; // Rookie/Decent reveal nation + position
   const [shifted, setShifted] = useState(true);
   const [numMode, setNumMode] = useState(false);
   const [pressed, setPressed] = useState<string | null>(null);
@@ -156,9 +157,11 @@ export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions
               <span style={{ fontSize:14, fontWeight:700, color:i===0?"var(--brand)":"var(--text)", whiteSpace:"nowrap" }}>
                 {p.name}
               </span>
-              <span style={{ fontSize:10, fontWeight:600, color:"var(--text3)", letterSpacing:"0.04em", whiteSpace:"nowrap" }}>
-                {p.position} · {p.nationality}
-              </span>
+              {showDetails && (
+                <span style={{ fontSize:10, fontWeight:600, color:"var(--text3)", letterSpacing:"0.04em", whiteSpace:"nowrap" }}>
+                  {p.position} · {p.nationality}
+                </span>
+              )}
             </div>
           ))}
         </div>

@@ -16,12 +16,8 @@ import GameScreen from "./GameScreen";
 import WinnerScreen from "./WinnerScreen";
 import BotDriver from "./BotDriver";
 import NameField from "./NameField";
-
-const SKILLS = [
-  { label: "Rookie", value: 0.4, hint: "Forgiving" },
-  { label: "Decent", value: 0.65, hint: "Balanced" },
-  { label: "Pro", value: 0.85, hint: "Ruthless" },
-];
+import DifficultyPicker from "./DifficultyPicker";
+import { Difficulty, botSkillFor } from "@/lib/difficulty";
 
 export default function ModeRunner({ variant, mode }: { variant: GameVariant; mode: "local" | "bots" }) {
   const router = useRouter();
@@ -37,7 +33,8 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   // Bots setup
   const [botName, setBotName] = useState("You");
   const [botCount, setBotCount] = useState(3);
-  const [skill, setSkill] = useState(0.65);
+  // Shared by local + bots; for bots it also sets the AI skill.
+  const [difficulty, setDifficulty] = useState<Difficulty>("decent");
 
   const phase   = useKillerStore((s) => s.phase);
   const winner  = useKillerStore((s) => s.winner);
@@ -60,16 +57,16 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
     }
   }, [mode, killerFlag, dbReady, started, botName]);
 
-  const startLocal = useCallback(() => { primeHaptics(); setStarted(true); startLocalGame(names); }, [names]);
+  const startLocal = useCallback(() => { primeHaptics(); setStarted(true); startLocalGame(names, difficulty); }, [names, difficulty]);
   const startBots = useCallback(() => {
     primeHaptics(); setStarted(true);
-    startTestGame({ humanName: botName.trim() || "You", botCount, skill });
-  }, [botName, botCount, skill]);
+    startTestGame({ humanName: botName.trim() || "You", botCount, skill: botSkillFor(difficulty), difficulty });
+  }, [botName, botCount, difficulty]);
   const replay = useCallback(() => {
     primeHaptics();
-    if (mode === "local") startLocalGame(names);
-    else startTestGame({ humanName: botName.trim() || "You", botCount, skill });
-  }, [mode, names, botName, botCount, skill]);
+    if (mode === "local") startLocalGame(names, difficulty);
+    else startTestGame({ humanName: botName.trim() || "You", botCount, skill: botSkillFor(difficulty), difficulty });
+  }, [mode, names, botName, botCount, difficulty]);
   const goHome = useCallback(() => {
     useKillerStore.setState({ phase: "home", turnActive: false, winner: null });
     router.push(home);
@@ -81,7 +78,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   if (playing) {
     return (
       <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", display: "flex", flexDirection: "column", position: "relative", background: "var(--app-bg)" }}>
-        {mode === "bots" && <BotDriver skill={skill} />}
+        {mode === "bots" && <BotDriver skill={botSkillFor(difficulty)} />}
         {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
         {phase === "playing" && <GameScreen />}
         {phase === "game_over" && winner && <WinnerScreen winner={winner} players={players} onPlayAgain={replay} onExit={goHome} />}
@@ -136,6 +133,10 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
               </div>
             </Field>
 
+            <Field label="Difficulty">
+              <DifficultyPicker value={difficulty} onChange={setDifficulty} />
+            </Field>
+
             <StartButton disabled={!dbReady} onClick={startLocal} ready={dbReady} style={accentBtn} label="Start game ⚽" />
           </div>
         ) : (
@@ -156,19 +157,8 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
               </div>
             </Field>
 
-            <Field label="AI difficulty">
-              <div className="flex gap-2">
-                {SKILLS.map((s) => {
-                  const on = skill === s.value;
-                  return (
-                    <button key={s.label} onClick={() => setSkill(s.value)} className="flex-1 py-3 rounded-xl font-body btn-press flex flex-col items-center gap-0.5"
-                      style={{ background: on ? "rgba(var(--accent-rgb),0.14)" : "var(--card-2)", border: on ? "1px solid rgba(var(--accent-rgb),0.5)" : "1px solid var(--line)" }}>
-                      <span className="font-display font-black text-sm uppercase" style={{ color: on ? "var(--accent)" : "#fff" }}>{s.label}</span>
-                      <span className="font-body text-[10px]" style={{ color: on ? "var(--accent)" : "var(--text2)", opacity: on ? 0.85 : 1 }}>{s.hint}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <Field label="Difficulty">
+              <DifficultyPicker value={difficulty} onChange={setDifficulty} />
             </Field>
 
             <StartButton disabled={!dbReady} onClick={startBots} ready={dbReady} style={accentBtn} label="Kick off ⚽" />

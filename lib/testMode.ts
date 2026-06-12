@@ -9,6 +9,7 @@ import { useKillerStore, KillerPlayer } from "./killerStore";
 import { resetQuestionHistory } from "./killerQuestions";
 import { resetWorldCupHistory } from "./worldCupQuestions";
 import { getVariant } from "./gameVariant";
+import { Difficulty } from "./difficulty";
 import { doBeginTurn } from "./gameLogic";
 
 function randInt<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
@@ -32,7 +33,7 @@ function resetHistory(): void {
 // Shared fresh-game state — used by both "vs bots" and "local" setups.
 // killerArmRound lets the quick-test shortcut arm the Killer Question early;
 // otherwise it lands on a random round (3–5), mirroring doStartGame.
-function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean, killerArmRound?: number): void {
+function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean, difficulty: Difficulty, killerArmRound?: number): void {
   const turnOrder = players.map((p) => p.id).sort(() => Math.random() - 0.5);
   resetHistory();
   useKillerStore.setState({
@@ -41,6 +42,7 @@ function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean,
     myPlayerId,
     isHost: true,
     localMode,
+    difficulty,
     dbLoaded: true,
     pusherConfigured: false,
 
@@ -85,17 +87,18 @@ function mkPlayer(id: string, name: string, isHost: boolean): KillerPlayer {
 
 /** Local pass-and-play: 2–8 human players sharing one device. Blank slots fall
  *  back to "Player N", so a game is playable without editing any names. */
-export function startLocalGame(names: string[]): void {
+export function startLocalGame(names: string[], difficulty: Difficulty = "decent"): void {
   const filled = names.slice(0, 8).map((n, i) => n.trim() || `Player ${i + 1}`);
   if (filled.length < 2) return;
   const players = filled.map((name, i) => mkPlayer(`local-${i}`, name, i === 0));
-  launch(players, players[0].id, true);
+  launch(players, players[0].id, true, difficulty);
 }
 
 export interface TestConfig {
   humanName: string; // empty string = spectate-only (no human player)
   botCount: number;  // number of AI players
   skill: number;     // 0..1 — probability a bot answers correctly
+  difficulty: Difficulty;
 }
 
 function makeBots(n: number): KillerPlayer[] {
@@ -122,7 +125,7 @@ export function startTestGame(cfg: TestConfig, killerArmRound?: number): void {
   const bots = makeBots(cfg.botCount);
   const human = mkPlayer("you", cfg.humanName.trim() || "You", true);
   const players = spectate ? bots : [human, ...bots];
-  launch(players, spectate ? "" : "you", false, killerArmRound);
+  launch(players, spectate ? "" : "you", false, cfg.difficulty, killerArmRound);
 }
 
 /**
@@ -131,7 +134,7 @@ export function startTestGame(cfg: TestConfig, killerArmRound?: number): void {
  * is placed first in the order so they're the one offered it right away.
  */
 export function startKillerTest(humanName = "You"): void {
-  startTestGame({ humanName, botCount: 3, skill: 0.65 }, 1); // arm at round 1
+  startTestGame({ humanName, botCount: 3, skill: 0.65, difficulty: "decent" }, 1); // arm at round 1
   const s = useKillerStore.getState();
   const order = [s.myPlayerId, ...s.turnOrder.filter((id) => id !== s.myPlayerId)];
   useKillerStore.setState({ phase: "playing", turnOrder: order });
