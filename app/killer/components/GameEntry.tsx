@@ -72,7 +72,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
 
           <a href={`/howtoplay?from=${fromTag}`}
             className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
-            style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
+            style={{ background: "rgba(255,255,255,0.05)", color: "var(--text)", border: "1px solid var(--line)" }}>
             How to play
           </a>
 
