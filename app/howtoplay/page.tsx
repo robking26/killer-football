@@ -8,33 +8,33 @@ function sections(isWC: boolean) {
   return [
     {
       tag: "The game",
-      title: "Last man standing",
-      body: `Take turns answering ${comp} trivia. A wrong answer or a timeout costs a life — outlast everyone else to win. Play on one phone, against bots, or with friends on their own phones via a 4-letter room code.`,
+      title: "Last one standing",
+      body: `Take turns answering ${comp} trivia. Be the last player still in to win. Play against bots, share one device with friends, or have everyone join on their own phone.`,
     },
     {
       tag: "Lives",
       title: "Three lives each",
-      body: "Everyone starts with 3 ❤️. A wrong answer — or running out of time — costs a life. Lose all three and you're eliminated (you keep watching until there's a winner).",
+      body: "You start with three lives ❤️. A wrong answer or running out of time costs you one. Lose all three and you're out, but you can keep watching until someone wins.",
     },
     {
       tag: "Your turn",
       title: "30 seconds on the clock",
-      body: `Play goes in the drawn order. On your turn a question appears (e.g. "${example}"). Type a player who fits using the on-screen keyboard and lock it in before the timer runs out. Each player can only be named once per game.`,
+      body: `When it's your turn a question pops up, like "${example}". Type a player who fits and lock it in before time runs out. Each player can only be named once.`,
     },
     {
       tag: "Difficulty",
       title: "It gets brutal",
-      body: "Early rounds are gentle — around 50 possible answers. As the rounds climb the net tightens: 30, then 15, then as few as 5 obscure answers. The longer the game runs, the nastier the questions.",
+      body: "Early questions are easy with loads of possible answers. Round by round they tighten up, down to just a handful of obscure names. The longer you last, the harder it gets.",
     },
     {
       tag: "The Killer Question",
       title: "Risk it all",
-      body: "From a random round onward, on your turn you can gamble on the Killer Question — a mystery that could be easy or brutal. Answer right and you win an extra life. Answer wrong and you're eliminated on the spot, no matter how many lives you held. It can only be won once in the whole game.",
+      body: "At a random point you can gamble on the Killer Question. It might be easy, it might be brutal. Get it right and you win an extra life. Get it wrong and you're out on the spot, however many lives you had. Only one player can ever win it.",
     },
     {
       tag: "Winning",
-      title: "Be the last standing",
-      body: "When only one player still has a life left, they're crowned champion 🏆.",
+      title: "Take the crown",
+      body: "The last player with a life left wins 🏆.",
     },
   ];
 }
@@ -65,7 +65,7 @@ export default async function HowToPlay({ searchParams }: { searchParams: Promis
           background: "var(--card)", border: "1px solid var(--line)", borderRadius: 16, padding: "14px 18px" }}>
           <span style={{ fontSize: 22 }}>❤️</span><span style={{ fontSize: 22 }}>❤️</span><span style={{ fontSize: 22 }}>❤️</span>
           <span style={{ fontSize: 22, opacity: 0.3, marginLeft: 4 }}>💀</span>
-          <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--text2)" }}>3 lives · last one standing</span>
+          <span style={{ marginLeft: "auto", fontSize: 13, color: "var(--text2)" }}>Three lives, last one standing</span>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
