@@ -18,8 +18,6 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   const isWC = variant === "wc";
   const base = isWC ? "/worldcup" : "/prem";
   const fromTag = isWC ? "worldcup" : "prem";
-  // Same gradient as the toggle's focused (active) knob.
-  const modeFill = isWC ? "linear-gradient(135deg,#00C176,#2D6CFF)" : "linear-gradient(135deg,#04F5FF,#00FF85)";
   const shellRef = useRef<HTMLDivElement>(null);
 
   // Curtain transition when switching between the Prem & World Cup homepages.
@@ -67,14 +65,14 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
 
           <ExampleQuestions variant={variant} />
 
-          <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" fill={modeFill} onClick={() => router.push(`${base}/bots`)} />
-          <ModeButton title="Local game" sub="Up to 8 players, 1 device" emoji="📱" fill={modeFill} onClick={() => router.push(`${base}/local`)} />
-          <ModeButton title="Network game" sub="Up to 8 players, up to 8 devices" emoji="🌐" fill={modeFill}
+          <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => router.push(`${base}/bots`)} />
+          <ModeButton title="Local game" sub="Up to 8 players, 1 device" emoji="📱" onClick={() => router.push(`${base}/local`)} />
+          <ModeButton title="Network game" sub="Up to 8 players, up to 8 devices" emoji="🌐"
             onClick={() => router.push(`${base}/network`)} />
 
           <a href={`/howtoplay?from=${fromTag}`}
             className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
-            style={{ background: "var(--card)", color: "var(--text)", border: "1px solid var(--line)" }}>
+            style={{ background: "rgba(255,255,255,0.05)", color: "var(--text)", border: "1px solid var(--line)" }}>
             How to play
           </a>
 
@@ -166,19 +164,19 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   );
 }
 
-// Bright gradient fill matching the competition toggle's active knob, dark ink.
-function ModeButton({ title, sub, emoji, onClick, fill }: { title: string; sub: string; emoji: string; onClick: () => void; fill: string }) {
+// All three modes share the same weight: a dark card with a tinted icon tile.
+function ModeButton({ title, sub, emoji, onClick }: { title: string; sub: string; emoji: string; onClick: () => void }) {
   return (
     <button onClick={onClick} className="btn-press w-full rounded-2xl"
-      style={{ background: fill, border: "none", boxShadow: "0 6px 18px rgba(0,0,0,0.25)" }}>
+      style={{ background: "var(--card)", border: "1px solid var(--line)" }}>
       <span className="flex items-center gap-4 text-left px-5 py-4 w-full">
         <span className="flex items-center justify-center flex-shrink-0 rounded-xl"
-          style={{ width: 46, height: 46, fontSize: 24, background: "rgba(8,18,31,0.12)", border: "1px solid rgba(8,18,31,0.16)" }}>
+          style={{ width: 46, height: 46, fontSize: 24, background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.22)" }}>
           {emoji}
         </span>
         <span className="block">
-          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: "#08121f" }}>{title}</span>
-          <span className="font-body text-xs mt-1 block font-semibold" style={{ color: "rgba(8,18,31,0.72)" }}>{sub}</span>
+          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: "#fff" }}>{title}</span>
+          <span className="font-body text-xs mt-1 block" style={{ color: "var(--text2)" }}>{sub}</span>
         </span>
       </span>
     </button>
