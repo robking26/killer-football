@@ -18,7 +18,7 @@ export default function DifficultyPicker({ value, onChange }: { value: Difficult
         })}
       </div>
       <p className="font-body text-[11px] mt-2" style={{ color: "var(--text3)" }}>
-        Rookie and Decent reveal each player&apos;s nation and position as you type. Brutal hides them.
+        Rookie reveals each player&apos;s nation and position as you type. Decent and Brutal don&apos;t.
       </p>
     </div>
   );

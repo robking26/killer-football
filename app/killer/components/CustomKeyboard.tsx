@@ -25,7 +25,7 @@ interface Props {
 
 export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions, onPickSuggestion }: Props) {
   const { inputValue, setInput, difficulty } = useKillerStore();
-  const showDetails = difficulty !== "brutal"; // Rookie/Decent reveal nation + position
+  const showDetails = difficulty === "rookie"; // only Rookie reveals nation + position
   const [shifted, setShifted] = useState(true);
   const [numMode, setNumMode] = useState(false);
   const [pressed, setPressed] = useState<string | null>(null);
