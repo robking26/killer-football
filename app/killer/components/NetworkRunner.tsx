@@ -57,7 +57,8 @@ export default function NetworkRunner({ variant }: { variant: GameVariant }) {
       {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
       {phase === "playing" && <GameScreen />}
       {phase === "game_over" && winner && (
-        <WinnerScreen winner={winner} players={players} onPlayAgain={doPlayAgain} />
+        <WinnerScreen winner={winner} players={players} onPlayAgain={doPlayAgain}
+          onExit={() => { window.location.href = isWC ? "/worldcup" : "/prem"; }} />
       )}
     </div>
   );

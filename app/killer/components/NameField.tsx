@@ -43,7 +43,7 @@ export default function NameField({ value, onChange, placeholder, maxLength = 20
   const open = activeFieldId === id;
   return (
     <>
-      <div ref={boxRef}
+      <div ref={boxRef} data-namefield
         onClick={() => { setActiveField(id); setTimeout(() => boxRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 60); }}
         className="w-full rounded-xl px-4 py-3.5 flex items-center"
         style={{ background: "var(--card-2)", minHeight: 48, cursor: "pointer",

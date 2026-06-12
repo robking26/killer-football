@@ -44,11 +44,6 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   const players = useKillerStore((s) => s.players);
   const playing = started && (phase === "order_reveal" || phase === "playing" || phase === "game_over");
 
-  // The Restart/Home control bar is a test affordance — keep it off the live
-  // game (it overlaps the keyboard and the player tray). Show it only on the
-  // draw and the winner screen.
-  const showControls = playing && phase !== "playing";
-
   // Apply the variant + load its database on mount.
   useEffect(() => {
     setVariant(variant);
@@ -89,17 +84,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
         {mode === "bots" && <BotDriver skill={skill} />}
         {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
         {phase === "playing" && <GameScreen />}
-        {phase === "game_over" && winner && <WinnerScreen winner={winner} players={players} onPlayAgain={replay} />}
-
-        {showControls && (
-          <div className="fixed left-0 right-0 flex justify-center pointer-events-none" style={{ bottom: "calc(env(safe-area-inset-bottom, 8px) + 8px)", zIndex: 40 }}>
-            <div className="pointer-events-auto flex items-center gap-2 rounded-full px-3 py-2" style={{ background: "rgba(8,10,15,0.9)", border: "1px solid rgba(var(--accent-rgb),0.4)", backdropFilter: "blur(8px)" }}>
-              <span className="font-body text-xs px-1" style={{ color: "var(--accent)" }}>{isWC ? "🌍" : "⚽"} {mode === "local" ? "LOCAL" : "BOTS"}</span>
-              <button onClick={replay} className="font-body text-xs px-3 py-1.5 rounded-full btn-press" style={{ background: "var(--card)", border: "1px solid var(--line)", color: "#fff" }}>Restart</button>
-              <button onClick={goHome} className="font-body text-xs px-3 py-1.5 rounded-full btn-press" style={{ background: "var(--card)", border: "1px solid var(--line)", color: "#fff" }}>Home</button>
-            </div>
-          </div>
-        )}
+        {phase === "game_over" && winner && <WinnerScreen winner={winner} players={players} onPlayAgain={replay} onExit={goHome} />}
       </div>
     );
   }

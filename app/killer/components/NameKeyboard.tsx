@@ -3,7 +3,7 @@
 // devices. Same iOS-style layout as the game keyboard but no suggestion engine:
 // it just edits a plain string. Shown only on mobile (the caller gates on
 // useTouchKeyboard); desktop uses the native input instead.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ROWS_ALPHA = [
   ["q","w","e","r","t","y","u","i","o","p"],
@@ -31,6 +31,17 @@ export default function NameKeyboard({ value, onChange, onDone, maxLength = 20 }
   const valRef = useRef(value);
   valRef.current = value;
 
+  // Tap anywhere outside the keyboard (and not on another name field) closes it.
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("[data-namekb]") || t.closest("[data-namefield]"))) return;
+      onDone();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [onDone]);
+
   // Auto-capitalise the first letter of each word (no manual shift key).
   const shifted = !numMode && (value === "" || value.endsWith(" "));
   const set = (v: string) => onChange(v.slice(0, maxLength));
@@ -55,7 +66,7 @@ export default function NameKeyboard({ value, onChange, onDone, maxLength = 20 }
   const done = value.trim().length > 0;
 
   return (
-    <div style={{
+    <div data-namekb style={{
       position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 100,
       background: "var(--bg2)", borderTop: "1px solid var(--border2)", borderRadius: "20px 20px 0 0",
       paddingBottom: "env(safe-area-inset-bottom, 8px)", boxShadow: "0 -8px 40px rgba(0,0,0,0.55)",

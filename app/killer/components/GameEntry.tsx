@@ -79,7 +79,12 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             Tap to switch competition
           </p>
 
-          <div className="flex justify-center mt-3">
+          <div className="flex justify-center flex-wrap gap-2 mt-3">
+            <a href={`/feedback?from=${fromTag}`}
+              className="flex items-center gap-1.5 rounded-full font-body"
+              style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600, textDecoration: "none" }}>
+              💬 Leave a comment
+            </a>
             <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-1.5 rounded-full font-body"
               style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600 }}>

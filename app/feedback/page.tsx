@@ -1,0 +1,104 @@
+"use client";
+import { useEffect, useState } from "react";
+
+const TYPES = [
+  { key: "bug", emoji: "🐞", label: "Found a bug" },
+  { key: "feedback", emoji: "💬", label: "Feedback" },
+  { key: "other", emoji: "✨", label: "Other" },
+] as const;
+
+export default function FeedbackPage() {
+  const [type, setType] = useState<(typeof TYPES)[number]["key"]>("feedback");
+  const [message, setMessage] = useState("");
+  const [contact, setContact] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  const [home, setHome] = useState("/");
+  const [isWC, setIsWC] = useState(false);
+
+  useEffect(() => {
+    const from = new URLSearchParams(window.location.search).get("from");
+    if (from === "worldcup") { setHome("/worldcup"); setIsWC(true); }
+    else if (from === "prem") setHome("/prem");
+  }, []);
+
+  const submit = async () => {
+    if (!message.trim() || sending) return;
+    setSending(true); setError("");
+    try {
+      const r = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, message: message.trim(), contact: contact.trim(), variant: isWC ? "worldcup" : "prem" }),
+      });
+      if (!r.ok) throw new Error();
+      setSent(true);
+    } catch {
+      setError("Couldn't send — please try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className={isWC ? "theme-wc" : ""} style={{ position: "fixed", inset: 0, overflowY: "auto", overflowX: "hidden", background: "var(--app-bg)", color: "var(--text)" }}>
+      <div style={{ position: "absolute", top: -90, right: 0, width: 360, height: 360, borderRadius: "50%",
+        background: "radial-gradient(circle, rgba(var(--accent-rgb),0.16), transparent 65%)", pointerEvents: "none", zIndex: 0 }} />
+
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: "24px 20px 80px", position: "relative", zIndex: 1 }}>
+        <a href={home} className="font-body text-sm" style={{ color: "var(--text2)", textDecoration: "none" }}>← Back</a>
+
+        {sent ? (
+          <div className="flex flex-col items-center text-center" style={{ paddingTop: 80 }}>
+            <div style={{ fontSize: 56 }}>🙏</div>
+            <h1 className="font-display font-black uppercase mt-3" style={{ fontSize: 28 }}>Thank you!</h1>
+            <p className="font-body text-sm mt-2" style={{ color: "var(--text2)" }}>Your message has been sent. We read every one.</p>
+            <a href={home} className="btn-press mt-8 px-6 py-3.5 rounded-2xl font-display font-black uppercase text-sm"
+              style={{ background: "linear-gradient(135deg, var(--accent), var(--accent-2))", color: "#08121f", textDecoration: "none" }}>
+              Back to the game
+            </a>
+          </div>
+        ) : (
+          <>
+            <h1 className="font-display font-black uppercase leading-none mt-5" style={{ fontSize: 30 }}>Leave a comment</h1>
+            <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>Found a bug or got an idea? Tell us.</p>
+
+            <p className="font-body text-xs uppercase tracking-widest mt-6 mb-2" style={{ color: "var(--text2)" }}>What's this about?</p>
+            <div className="flex gap-2">
+              {TYPES.map((t) => {
+                const on = type === t.key;
+                return (
+                  <button key={t.key} onClick={() => setType(t.key)}
+                    className="flex-1 py-3 rounded-xl font-body btn-press flex flex-col items-center gap-1"
+                    style={{ background: on ? "rgba(var(--accent-rgb),0.14)" : "var(--card-2)", border: on ? "1px solid rgba(var(--accent-rgb),0.5)" : "1px solid var(--line)" }}>
+                    <span style={{ fontSize: 22 }}>{t.emoji}</span>
+                    <span className="font-body text-xs font-semibold" style={{ color: on ? "var(--accent)" : "#fff" }}>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="font-body text-xs uppercase tracking-widest mt-5 mb-2" style={{ color: "var(--text2)" }}>Your message</p>
+            <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={4000} rows={6}
+              placeholder={type === "bug" ? "What happened? What were you doing when it broke?" : "What's on your mind?"}
+              className="w-full rounded-xl px-4 py-3 font-body text-white text-sm"
+              style={{ background: "var(--card-2)", border: "1px solid var(--line)", resize: "vertical", minHeight: 120 }} />
+
+            <p className="font-body text-xs uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--text2)" }}>Contact (optional)</p>
+            <input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={200} placeholder="Email or name, if you'd like a reply"
+              className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
+
+            {error && <p className="font-body text-sm mt-3" style={{ color: "#FF3B3B" }}>{error}</p>}
+
+            <button onClick={submit} disabled={!message.trim() || sending}
+              className="btn-press w-full py-4 rounded-2xl font-display font-black uppercase text-xl tracking-wide mt-6"
+              style={!message.trim() || sending ? { background: "#1E2530", color: "var(--text2)" } : { background: "linear-gradient(135deg, var(--accent), var(--accent-2))", color: "#08121f" }}>
+              {sending ? "Sending…" : "Send"}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

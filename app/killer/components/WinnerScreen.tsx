@@ -8,9 +8,10 @@ interface Props {
   winner: KillerPlayer;
   players: KillerPlayer[];
   onPlayAgain: () => void;
+  onExit?: () => void;
 }
 
-export default function WinnerScreen({ winner, players, onPlayAgain }: Props) {
+export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: Props) {
   const fired = useRef(false);
 
   useEffect(() => {
@@ -142,6 +143,16 @@ export default function WinnerScreen({ winner, players, onPlayAgain }: Props) {
         >
           Play Again ⚽
         </motion.button>
+
+        {onExit && (
+          <motion.button
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.25 }}
+            className="btn-press mt-4 font-body text-sm" style={{ color: "#8A93A2" }}
+            onClick={onExit}
+          >
+            Back to menu
+          </motion.button>
+        )}
       </div>
     </div>
   );
