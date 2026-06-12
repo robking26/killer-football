@@ -41,6 +41,9 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   // the create/join form's Back returns to that homepage rather than the
   // in-page chooser, keeping the entry flow consistent across modes.
   const [fromEntry, setFromEntry] = useState(false);
+  // When arriving from a test homepage (?from=test|wc-test) we show a Back that
+  // returns there, keeping the journey contextual. Absent for direct visitors.
+  const [homeHref, setHomeHref] = useState<string | null>(null);
   const goBack = useCallback(() => {
     if (fromEntry) router.back();
     else setMode("choose");
@@ -52,6 +55,9 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+
+    const fromV = params.get("from");
+    if (fromV === "test" || fromV === "wc-test") setHomeHref(`/killer/${fromV}`);
 
     // Coming from the homepage Network screen: open the chosen form directly.
     const start = params.get("start");
@@ -160,6 +166,11 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   if (mode === "choose") {
     return (
       <div className="flex flex-col items-center justify-center h-full px-6">
+        {homeHref && (
+          <button onClick={() => router.push(homeHref)} className="fixed top-5 left-5 font-body text-sm" style={{ color: "var(--text2)", zIndex: 10 }}>
+            ← Home
+          </button>
+        )}
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
           <div className="text-center mb-8">
             <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: isWC ? "clamp(40px, 11vw, 66px)" : "clamp(48px, 13vw, 80px)", letterSpacing: "-0.02em" }}>
