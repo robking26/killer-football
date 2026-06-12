@@ -147,7 +147,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
           <div className="flex flex-col gap-3">
             <ExampleQuestions variant={variant} />
 
-            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary />
+            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} />
             <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} />
             <ModeButton title="Network game" sub="Host or join a room" emoji="🌐" onClick={() => setScreen("network")} />
 
@@ -360,21 +360,20 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   );
 }
 
-// The primary action gets the accent fill (dark ink); the rest are dark cards.
-function ModeButton({ title, sub, emoji, onClick, primary, disabled }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean }) {
+// All three modes share the same weight: a dark card with a tinted icon tile.
+function ModeButton({ title, sub, emoji, onClick, disabled }: { title: string; sub: string; emoji: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button onClick={disabled ? undefined : onClick} disabled={disabled}
       className="btn-press w-full rounded-2xl"
-      style={{
-        background: primary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
-        border: primary ? "none" : "1px solid var(--line)",
-        opacity: disabled ? 0.5 : 1,
-      }}>
+      style={{ background: "var(--card)", border: "1px solid var(--line)", opacity: disabled ? 0.5 : 1 }}>
       <span className="flex items-center gap-4 text-left px-5 py-4 w-full">
-        <span style={{ fontSize: 27 }}>{emoji}</span>
+        <span className="flex items-center justify-center flex-shrink-0 rounded-xl"
+          style={{ width: 46, height: 46, fontSize: 24, background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.22)" }}>
+          {emoji}
+        </span>
         <span className="block">
-          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: primary ? "#08121f" : "#fff" }}>{title}</span>
-          <span className="font-body text-xs mt-1 block" style={{ color: primary ? "rgba(8,18,31,0.72)" : "var(--text2)" }}>{sub}</span>
+          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: "#fff" }}>{title}</span>
+          <span className="font-body text-xs mt-1 block" style={{ color: "var(--text2)" }}>{sub}</span>
         </span>
       </span>
     </button>

@@ -21,39 +21,35 @@ export default function KillerChoice({ onTake, onSafe }: { onTake: () => void; o
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+      initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
       className="rounded-2xl overflow-hidden"
-      style={{ background: "linear-gradient(160deg, #2A0610, #160410)", border: "1px solid rgba(255,59,90,0.45)", boxShadow: "0 14px 40px rgba(255,40,70,0.16)" }}
+      style={{ background: "var(--card)", border: "1px solid rgba(255,59,90,0.35)" }}
     >
       <div className="px-5 pt-5 pb-4 text-center">
-        <motion.div
-          animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 1.6, repeat: Infinity }}
-          style={{ fontSize: 46, lineHeight: 1, filter: "drop-shadow(0 6px 18px rgba(255,40,70,0.5))" }}
-        >
-          ☠️
-        </motion.div>
-        <h3 className="font-display font-black uppercase mt-2" style={{ fontSize: 24, color: "#fff", letterSpacing: "-0.01em" }}>
+        <div style={{ fontSize: 34, lineHeight: 1 }}>☠️</div>
+        <h3 className="font-display font-black uppercase mt-1.5" style={{ fontSize: 22, color: "#fff", letterSpacing: "-0.01em" }}>
           The Killer Question
         </h3>
-        <p className="font-body text-xs mt-2" style={{ color: "#FFB3BF", lineHeight: 1.45 }}>
-          Mystery difficulty — could be a gift, could be brutal.
+        <p className="font-body text-xs mt-1.5" style={{ color: "var(--text2)" }}>
+          Mystery difficulty — your call.
         </p>
 
-        <div className="flex items-stretch gap-2.5 mt-4 text-left">
-          <div className="flex-1 rounded-xl px-3 py-2.5" style={{ background: "rgba(0,255,133,0.08)", border: "1px solid rgba(0,255,133,0.28)" }}>
-            <p className="font-display font-black text-lg" style={{ color: "#3DF59B" }}>+1 life</p>
-            <p className="font-body text-[11px]" style={{ color: "#9FE9C4" }}>if you answer right</p>
+        {/* Stakes — two calm one-liners */}
+        <div className="flex flex-col gap-1.5 mt-4 text-left">
+          <div className="flex items-center gap-2 font-body text-sm">
+            <span style={{ color: "#3DF59B" }}>✓</span>
+            <span style={{ color: "var(--text)" }}>Right — <strong style={{ color: "#3DF59B" }}>+1 life</strong></span>
           </div>
-          <div className="flex-1 rounded-xl px-3 py-2.5" style={{ background: "rgba(255,59,90,0.10)", border: "1px solid rgba(255,59,90,0.32)" }}>
-            <p className="font-display font-black text-lg" style={{ color: "#FF5A74" }}>You&apos;re out</p>
-            <p className="font-body text-[11px]" style={{ color: "#F3A6B2" }}>if you get it wrong</p>
+          <div className="flex items-center gap-2 font-body text-sm">
+            <span style={{ color: "#FF5A74" }}>✕</span>
+            <span style={{ color: "var(--text)" }}>Wrong — <strong style={{ color: "#FF5A74" }}>instantly out</strong></span>
           </div>
         </div>
       </div>
 
-      {/* countdown */}
-      <div style={{ height: 3, background: "rgba(255,255,255,0.08)" }}>
-        <div style={{ height: "100%", width: `${pct}%`, background: "#FF3B5A", transition: "width 0.08s linear" }} />
+      {/* subtle countdown */}
+      <div style={{ height: 2, background: "rgba(255,255,255,0.06)" }}>
+        <div style={{ height: "100%", width: `${pct}%`, background: "rgba(255,90,116,0.7)", transition: "width 0.08s linear" }} />
       </div>
 
       <div className="flex gap-2.5 p-4">
@@ -62,7 +58,7 @@ export default function KillerChoice({ onTake, onSafe }: { onTake: () => void; o
           Play it safe
         </button>
         <button onClick={onTake} className="btn-press flex-1 py-3.5 rounded-xl font-display font-black uppercase text-sm"
-          style={{ background: "linear-gradient(135deg, #FF3B5A, #B11030)", color: "#fff", boxShadow: "inset 0 -3px 0 rgba(0,0,0,0.22)" }}>
+          style={{ background: "#E0294A", color: "#fff" }}>
           ☠️ Take it
         </button>
       </div>
