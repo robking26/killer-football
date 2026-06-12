@@ -6,6 +6,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
+import confetti from "canvas-confetti";
 import { useKillerStore } from "@/lib/killerStore";
 import { loadPlayers, loadWorldCup } from "@/lib/players";
 import { setVariant, GameVariant } from "@/lib/gameVariant";
@@ -110,7 +111,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
         background: isWC
           ? "radial-gradient(700px circle at 88% 6%, rgba(45,108,255,0.16), transparent 60%), radial-gradient(560px circle at 4% 96%, rgba(0,193,118,0.14), transparent 60%)"
-          : "radial-gradient(640px circle at 86% 8%, rgba(0,212,255,0.12), transparent 60%)" }} />
+          : "radial-gradient(680px circle at 86% 4%, rgba(255,45,120,0.18), transparent 58%), radial-gradient(620px circle at 4% 98%, rgba(4,245,255,0.12), transparent 60%)" }} />
 
       <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-6 relative">
 
@@ -122,7 +123,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             </h1>
           ) : (
             <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 60, letterSpacing: "-0.02em" }}>
-              <span className="gradient-text">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
+              <span className="pl-hero">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
             </h1>
           )}
           <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "#4A5568" }}>
@@ -141,13 +142,20 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
               onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")}
             />
 
-            <button onClick={switchVariant}
-              className="btn-press block w-full text-center py-3.5 mt-3 rounded-2xl font-display font-black text-base uppercase tracking-wide"
-              style={isWC
-                ? { background: "var(--card)", border: "1px solid var(--line)", color: "#fff" }
-                : { background: "linear-gradient(135deg, #00C176, #2D6CFF)", color: "#04140C" }}>
-              {isWC ? "← Premier League" : "🌍 World Cup mode"}
-            </button>
+            {isWC ? (
+              <button onClick={switchVariant}
+                className="btn-press block w-full text-center py-3 mt-3 rounded-2xl font-body font-semibold text-sm"
+                style={{ background: "var(--card)", border: "1px solid var(--line)", color: "#fff" }}>
+                ← Premier League
+              </button>
+            ) : (
+              // Quietly tucked away — discover World Cup mode.
+              <button onClick={switchVariant}
+                className="btn-press mx-auto mt-5 flex items-center gap-1.5 font-body"
+                style={{ color: "var(--text3)", fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", opacity: 0.75 }}>
+                <span style={{ fontSize: 13 }}>🌍</span> World Cup mode →
+              </button>
+            )}
           </div>
         )}
 
@@ -206,57 +214,74 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
         )}
       </div>
 
-      {/* ── Delightful homepage switch curtain ──────────────────────────────── */}
+      {/* ── Dramatic homepage switch curtain ────────────────────────────────── */}
       <AnimatePresence>
-        {curtain.active && (
-          <motion.div
-            key="curtain"
-            className="fixed inset-0 flex flex-col items-center justify-center"
-            style={{ zIndex: 100, overflow: "hidden",
-              background: curtain.to === "wc"
-                ? "linear-gradient(150deg, #0A1A3A 0%, #14264F 60%, #0A1A3A 100%)"
-                : "radial-gradient(120% 90% at 50% 30%, #0E1626 0%, #080A0F 70%)" }}
-            initial={{ y: "100%" }}
-            animate={{ y: curtain.phase === "cover" ? "0%" : "-100%" }}
-            transition={{ duration: curtain.phase === "cover" ? 0.5 : 0.6, ease: curtain.phase === "cover" ? [0.34, 1.2, 0.64, 1] : [0.4, 0, 0.9, 1] }}
-            onAnimationComplete={() => {
-              if (curtain.phase === "cover") {
-                setVariantState(curtain.to);
-                setScreen("home");
-                setMode(null);
-                try { window.history.replaceState(null, "", curtain.to === "wc" ? "/killer/wc-test" : "/killer/test"); } catch {}
-                setCurtain((c) => ({ ...c, phase: "reveal" }));
-              } else {
-                setCurtain({ active: false, to: "wc", phase: "cover" });
-              }
-            }}
-          >
-            {/* tri-colour sweep bar for World Cup */}
-            {curtain.to === "wc" && (
-              <motion.div className="wc-bar" initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.5 }}
-                style={{ position: "absolute", top: "32%", left: 0, right: 0, height: 4, transformOrigin: "left" }} />
-            )}
+        {curtain.active && (() => {
+          const toWC = curtain.to === "wc";
+          const ray = toWC ? "#2EE6A6" : "#04F5FF";
+          const cols = toWC
+            ? ["#00C176", "#2D6CFF", "#FFC93C", "#E63946", "#ffffff"]
+            : ["#04F5FF", "#00FF85", "#FF2D78", "#B14BFF", "#ffffff"];
+          return (
             <motion.div
-              initial={{ scale: 0.3, rotate: -40, opacity: 0 }}
-              animate={{ scale: 1, rotate: 0, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 200, damping: 12, delay: 0.05 }}
-              style={{ fontSize: 96, lineHeight: 1, filter: "drop-shadow(0 10px 30px rgba(0,0,0,0.5))" }}
+              key="curtain"
+              className="fixed inset-0 flex flex-col items-center justify-center"
+              style={{ zIndex: 100, overflow: "hidden",
+                background: toWC
+                  ? "radial-gradient(130% 100% at 50% 35%, #16315F 0%, #0A1A3A 55%, #050D22 100%)"
+                  : "radial-gradient(130% 100% at 50% 35%, #3A0E5E 0%, #1B0635 55%, #0E021F 100%)" }}
+              initial={{ y: "100%" }}
+              animate={{ y: curtain.phase === "cover" ? "0%" : "-110%" }}
+              transition={{ duration: curtain.phase === "cover" ? 0.55 : 0.62,
+                ease: curtain.phase === "cover" ? [0.16, 1.3, 0.5, 1] : [0.7, 0, 0.84, 0] }}
+              onAnimationComplete={() => {
+                if (curtain.phase === "cover") {
+                  setVariantState(curtain.to); setScreen("home"); setMode(null);
+                  try { window.history.replaceState(null, "", toWC ? "/killer/wc-test" : "/killer/test"); } catch {}
+                  // celebratory burst
+                  confetti({ particleCount: 130, spread: 100, startVelocity: 48, origin: { y: 0.46 }, colors: cols, scalar: 1.1 });
+                  confetti({ particleCount: 60, angle: 60, spread: 75, origin: { x: 0, y: 0.65 }, colors: cols });
+                  confetti({ particleCount: 60, angle: 120, spread: 75, origin: { x: 1, y: 0.65 }, colors: cols });
+                  setTimeout(() => setCurtain((c) => ({ ...c, phase: "reveal" })), 900);
+                } else {
+                  setCurtain({ active: false, to: "wc", phase: "cover" });
+                }
+              }}
             >
-              {curtain.to === "wc" ? "🌍" : "⚽"}
+              {/* spinning rays */}
+              <motion.div animate={{ rotate: 360 }} transition={{ duration: 9, ease: "linear", repeat: Infinity }}
+                style={{ position: "absolute", width: "200vw", height: "200vw", borderRadius: "50%",
+                  background: `repeating-conic-gradient(from 0deg, ${ray}22 0deg 5deg, transparent 5deg 18deg)`,
+                  WebkitMaskImage: "radial-gradient(closest-side, #000 16%, transparent 64%)",
+                  maskImage: "radial-gradient(closest-side, #000 16%, transparent 64%)" }} />
+              {/* shockwave ring */}
+              <motion.div initial={{ scale: 0, opacity: 0.7 }} animate={{ scale: 3.6, opacity: 0 }} transition={{ duration: 1.0, ease: "easeOut", delay: 0.08 }}
+                style={{ position: "absolute", width: 220, height: 220, borderRadius: "50%", border: `3px solid ${ray}` }} />
+              {/* white flash */}
+              <motion.div initial={{ opacity: 0.55 }} animate={{ opacity: 0 }} transition={{ duration: 0.45 }}
+                style={{ position: "absolute", inset: 0, background: "#fff" }} />
+
+              {/* emoji slam */}
+              <motion.div
+                initial={{ scale: 0.1, rotate: -70, opacity: 0 }}
+                animate={{ scale: [0.1, 1.35, 1], rotate: [-70, 14, 0], opacity: 1 }}
+                transition={{ duration: 0.7, times: [0, 0.65, 1], ease: "easeOut" }}
+                style={{ fontSize: 124, lineHeight: 1, position: "relative", filter: `drop-shadow(0 12px 36px ${ray}88)` }}
+              >
+                {toWC ? "🌍" : "⚽"}
+              </motion.div>
+              {/* title slam */}
+              <motion.div
+                initial={{ scale: 1.8, opacity: 0, y: 8 }} animate={{ scale: 1, opacity: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 320, damping: 13, delay: 0.16 }}
+                className="font-display font-black uppercase mt-3 text-center relative" style={{ fontSize: 52, letterSpacing: "-0.02em", lineHeight: 0.9 }}
+              >
+                <span className={toWC ? "wc-hero" : "pl-hero"}>{toWC ? "World Cup" : "Prem"}</span>
+                <br /><span style={{ color: "#fff", textShadow: `0 0 30px ${ray}66` }}>Killer</span>
+              </motion.div>
             </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}
-              className="font-display font-black uppercase mt-4 text-center" style={{ fontSize: 44, letterSpacing: "-0.02em", lineHeight: 0.95 }}
-            >
-              {curtain.to === "wc" ? (
-                <span className="wc-hero">World Cup</span>
-              ) : (
-                <span style={{ background: "linear-gradient(135deg,#00D4FF,#0090CC)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>Prem</span>
-              )}
-              <br /><span style={{ color: "#fff" }}>Killer</span>
-            </motion.div>
-          </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

@@ -35,7 +35,7 @@ export default function OrderReveal({ onDone }: Props) {
   }, [ordered.length]);
 
   return (
-    <div style={{ height: "100dvh", overflowY: "auto" }}>
+    <div style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)" }}>
       <div
         className="min-h-full flex flex-col items-center justify-center px-6"
         style={{ paddingTop: "max(env(safe-area-inset-top, 16px), 28px)", paddingBottom: 100 }}

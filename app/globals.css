@@ -6,33 +6,45 @@
 
 /* Palette tokens used by the ported keyboard + example-question card */
 :root {
-  --brand:     #00D4FF;
-  --brand-2:   #0090CC;
-  --brand-dim: #0077AA;
-  --brand-ink: #04141C;
-  --bg:        #080A0F;
-  --bg2:       #111318;
-  --surface:   #16181F;
-  --surface2:  #1D2028;
-  --surface3:  #252830;
-  --border:    #272B35;
-  --border2:   #32374A;
+  --brand:     #04F5FF;
+  --brand-2:   #FF2D78;
+  --brand-dim: #00C8D8;
+  --brand-ink: #0A0018;
+  --bg:        #1B0635;
+  --bg2:       #1A0A30;
+  --surface:   #241043;
+  --surface2:  #2C1551;
+  --surface3:  #371D63;
+  --border:    #3A1F63;
+  --border2:   #4A2C7A;
   --text:      #FFFFFF;
-  --text2:     #9BA3B8;
-  --text3:     #555F78;
+  --text2:     #B7A6D6;
+  --text3:     #6E558F;
 
-  /* Themeable in-game accent + surfaces (default = PL cyan / near-black) */
-  --accent:     #00D4FF;
-  --accent-2:   #0090CC;
-  --accent-rgb: 0,212,255;
-  --app-bg:     #080A0F;
-  --card:       #161B23;
-  --card-2:     #0F1318;
-  --line:       #1E2530;
+  /* Themeable in-game accent + surfaces (default = Premier-League purple) */
+  --accent:     #04F5FF;
+  --accent-2:   #FF2D78;
+  --accent-rgb: 4,245,255;
+  --app-bg:     #1B0635;
+  --card:       #2A1150;
+  --card-2:     #210C42;
+  --line:       #3C1E66;
 }
 
-/* World Cup theme — green/blue accents on a deep-blue field (not navy-black) */
+/* World Cup theme — green/blue accents on a deep-blue field */
 .theme-wc {
+  --brand:     #00C176;
+  --brand-2:   #2D6CFF;
+  --brand-dim: #0A9E63;
+  --brand-ink: #04140C;
+  --bg2:       #0E1E40;
+  --surface:   #14264F;
+  --surface2:  #1A305E;
+  --surface3:  #20396E;
+  --border:    #213A72;
+  --border2:   #2A4380;
+  --text2:     #9BA3B8;
+  --text3:     #5A6B8C;
   --accent:     #2EE6A6;
   --accent-2:   #2D6CFF;
   --accent-rgb: 46,230,166;
@@ -58,7 +70,7 @@ body {
   width: 100%;
   height: 100%;
   height: 100dvh;
-  background-color: #080A0F;
+  background-color: var(--app-bg);
   color: #ffffff;
   font-family: 'Inter', sans-serif;
   overflow: hidden;
@@ -209,14 +221,15 @@ body::before {
   animation: nameShimmer 3.2s linear infinite;
 }
 
-/* ── World Cup variant theme (original, tournament-inspired) ─────────────────── */
-.theme-wc {
-  --brand:     #00C176;   /* pitch green */
-  --brand-2:   #2D6CFF;   /* electric blue */
-  --brand-dim: #0A9E63;
-  --brand-ink: #04140C;
-}
+/* ── Variant hero title gradients (original; evoke each competition's palette) ── */
 @keyframes wcSweep { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+.pl-hero {
+  background: linear-gradient(100deg, #04F5FF 0%, #00FF85 28%, #FF2D78 58%, #B14BFF 86%, #04F5FF 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: wcSweep 6s linear infinite;
+}
 .wc-hero {
   background: linear-gradient(100deg, #E63946 0%, #FFC93C 28%, #00C176 55%, #2D6CFF 82%, #E63946 100%);
   background-size: 220% auto;

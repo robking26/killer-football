@@ -142,7 +142,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
           <div className="text-center mb-8">
             <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: isWC ? "clamp(40px, 11vw, 66px)" : "clamp(48px, 13vw, 80px)", letterSpacing: "-0.02em" }}>
-              <span className={isWC ? "wc-hero" : "gradient-text"}>{isWC ? "WORLD CUP" : "PREM"}</span>
+              <span className={isWC ? "wc-hero" : "pl-hero"}>{isWC ? "WORLD CUP" : "PREM"}</span>
               <br />
               <span style={{ color: "#fff" }}>KILLER</span>
             </h1>
