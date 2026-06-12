@@ -20,10 +20,11 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   suggestions: Player[];
+  usedIds: Set<string>;
   onPickSuggestion: (name: string) => void;
 }
 
-export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions, onPickSuggestion }: Props) {
+export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions, usedIds, onPickSuggestion }: Props) {
   const { inputValue, setInput, difficulty } = useKillerStore();
   const showDetails = difficulty === "rookie"; // only Rookie reveals nation + position
   const [shifted, setShifted] = useState(true);
@@ -50,8 +51,11 @@ export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions
     setInput(inputValue + char);
   }
 
+  const firstPickable = suggestions.findIndex((p) => !usedIds.has(p.id));
+
   function handleSubmit() {
-    if (suggestions.length > 0) { onPickSuggestion(suggestions[0].name); }
+    const pick = suggestions.find((p) => !usedIds.has(p.id));
+    if (pick) onPickSuggestion(pick.name);
     else if (inputValue.trim()) { const v = inputValue; setInput(""); onSubmit(v); }
   }
 
@@ -68,7 +72,7 @@ export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions
   }
 
   const ROWS = numMode ? ROWS_NUM : ROWS_ALPHA;
-  const hasInput = inputValue.trim().length > 0 || suggestions.length > 0;
+  const hasInput = inputValue.trim().length > 0 || firstPickable >= 0;
 
   return (
     <>
@@ -141,29 +145,34 @@ export default function CustomKeyboard({ onSubmit, visible, onClose, suggestions
               {inputValue.length > 0 ? "No matches" : "Start typing a player name…"}
             </div>
           )}
-          {suggestions.map((p, i) => (
+          {suggestions.map((p, i) => {
+            const isUsed = usedIds.has(p.id);
+            const highlight = i === firstPickable;
+            return (
             <div
               key={p.id}
-              data-suggest={p.name}
-              onClick={() => onPickSuggestion(p.name)}
+              {...(isUsed ? {} : { "data-suggest": p.name, onClick: () => onPickSuggestion(p.name) })}
               style={{
                 flexShrink:0, padding:"0 18px", height:48,
                 borderRight:"1px solid var(--border)",
-                background: i===0 ? "var(--surface2)" : "transparent",
+                background: highlight ? "var(--surface2)" : "transparent",
                 display:"flex", flexDirection:"column", alignItems:"flex-start", justifyContent:"center",
-                gap:1, cursor:"pointer",
+                gap:1, cursor: isUsed ? "default" : "pointer", opacity: isUsed ? 0.45 : 1,
               }}
             >
-              <span style={{ fontSize:14, fontWeight:700, color:i===0?"var(--brand)":"var(--text)", whiteSpace:"nowrap" }}>
+              <span style={{ fontSize:14, fontWeight:700, color: isUsed ? "var(--text3)" : (highlight ? "var(--brand)" : "var(--text)"), whiteSpace:"nowrap", textDecoration: isUsed ? "line-through" : "none" }}>
                 {p.name}
               </span>
-              {showDetails && (
+              {isUsed ? (
+                <span style={{ fontSize:10, fontWeight:700, color:"var(--text3)", letterSpacing:"0.08em", whiteSpace:"nowrap" }}>USED</span>
+              ) : showDetails && (
                 <span style={{ fontSize:10, fontWeight:600, color:"var(--text3)", letterSpacing:"0.04em", whiteSpace:"nowrap" }}>
                   {p.position} · {p.nationality}
                 </span>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Keys */}

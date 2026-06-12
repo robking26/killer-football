@@ -30,6 +30,7 @@ export const EVENTS = {
   PLAYER_ELIMINATED: "player-eliminated",
   EIGHT_BALL_UPDATE: "eight-ball-update",
   KILLER_OFFER: "killer-offer",
+  KILLER_DECISION: "killer-decision",
   GAME_OVER: "game-over",
   ORDER_REVEAL: "order-reveal",
   PLAY_AGAIN: "play-again",

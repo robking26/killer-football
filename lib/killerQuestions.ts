@@ -27,7 +27,7 @@ export function normalise(s: string): string {
     .replace(/ø/g, "o").replace(/æ/g, "ae").replace(/å/g, "a")
     .replace(/ð/g, "d").replace(/þ/g, "th").replace(/ß/g, "ss")
     .replace(/ł/g, "l").replace(/đ/g, "d").replace(/ħ/g, "h").replace(/ı/g, "i")
-    .replace(/[^a-z0-9 ]/g, "").trim();
+    .replace(/[-'.]/g, " ").replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
 }
 
 // ─── Continental groupings ─────────────────────────────────────────────────────

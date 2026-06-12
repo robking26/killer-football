@@ -2,7 +2,7 @@
 // Module-level functions reading useKillerStore.getState() = zero stale closures.
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
 import { useKillerStore, KillerPlayer, GamePhase } from "./killerStore";
-import { generateQuestion, generateEightBall, validateAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
+import { generateQuestion, generateEightBall, validateAnswer, matchAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
 import { generateWorldCupQuestion } from "./worldCupQuestions";
 import { getVariant, setVariant, GameVariant } from "./gameVariant";
 import { Difficulty, effectiveRound } from "./difficulty";
@@ -78,6 +78,13 @@ function consumePlayer(name: string) {
   }
 }
 
+// Correct only if the named player matches AND hasn't already been used this
+// game (each player can be named once).
+function isFreshCorrect(q: KillerQuestion, name: string): boolean {
+  const m = matchAnswer(q, name);
+  return !!m && !useKillerStore.getState().usedPlayerIds.includes(m.id);
+}
+
 // ── Result detail emitter (drives the ResultOverlay UI in GameScreen) ─────────
 export interface ResultDetail {
   playerId: string;
@@ -114,6 +121,15 @@ export function onResult(cb: (r: ResultDetail) => void): () => void {
 function emitResult(r: ResultDetail) {
   resultListener?.(r);
 }
+
+// ── Killer-decision emitter (confirms whether the active player took it) ───────
+export interface KillerDecision { playerName: string; took: boolean }
+let killerDecisionListener: ((d: KillerDecision) => void) | null = null;
+export function onKillerDecision(cb: (d: KillerDecision) => void): () => void {
+  killerDecisionListener = cb;
+  return () => { killerDecisionListener = null; };
+}
+function emitKillerDecision(d: KillerDecision) { killerDecisionListener?.(d); }
 
 // ── 8-ball broadcast (host → all): strips answers, rides usedPlayerIds along ───
 type EightBallResult = { playerId: string; playerName: string; correct: boolean } | null;
@@ -254,7 +270,14 @@ export function doResolveKiller(playerId: string, takeKiller: boolean) {
   const s = useKillerStore.getState();
   if (!s.isHost || s.turnPhase !== "offer" || s.activePlayerId !== playerId) return;
   if (timerHandle) clearTimeout(timerHandle);
-  doStartAnswerTurn(s.currentTurnIndex, playerId, s.round, takeKiller && s.killerAvailable);
+  const took = takeKiller && s.killerAvailable;
+  const playerName = s.players.find((p) => p.id === playerId)?.name ?? "";
+  // Confirm the choice to everyone (host shows it locally, clients via the event),
+  // hold a brief dramatic beat, then begin the answer turn.
+  emitKillerDecision({ playerName, took });
+  send(EVENTS.KILLER_DECISION, { playerName, took });
+  const idx = s.currentTurnIndex, round = s.round;
+  timerHandle = setTimeout(() => doStartAnswerTurn(idx, playerId, round, took), 1700);
 }
 
 // The active player (or their device) takes or declines the Killer Question.
@@ -389,8 +412,7 @@ export function sendAnswer(name: string) {
 
   if (s.isHost) {
     if (!s.currentQuestion) return;
-    const correct = validateAnswer(s.currentQuestion, name);
-    doHandleResult(me.id, name, correct);
+    doHandleResult(me.id, name, isFreshCorrect(s.currentQuestion, name));
   } else {
     send(EVENTS.SUBMIT_ANSWER, { playerId: me.id, answer: name });
   }
@@ -588,12 +610,17 @@ export function initBindings() {
     doResolveKiller(data.playerId, data.takeKiller);
   });
 
+  // ── KILLER_DECISION — clients show the took/passed confirmation ────────────
+  ch.bind(EVENTS.KILLER_DECISION, (data: KillerDecision) => {
+    if (useKillerStore.getState().isHost) return;
+    emitKillerDecision(data);
+  });
+
   // ── SUBMIT_ANSWER — host validates a client's answer ───────────────────────
   ch.bind(EVENTS.SUBMIT_ANSWER, (data: { playerId: string; answer: string }) => {
     const s = useKillerStore.getState();
     if (!s.isHost || !s.turnActive || !s.currentQuestion) return;
-    const correct = validateAnswer(s.currentQuestion, data.answer);
-    doHandleResult(data.playerId, data.answer, correct);
+    doHandleResult(data.playerId, data.answer, isFreshCorrect(s.currentQuestion, data.answer));
   });
 
   // ── ANSWER_RESULT — clients update lives + show the overlay ────────────────

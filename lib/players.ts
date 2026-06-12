@@ -49,7 +49,8 @@ export function normalise(s: string): string {
   return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/ø/g, "o").replace(/æ/g, "ae").replace(/å/g, "a")
     .replace(/ð/g, "d").replace(/þ/g, "th").replace(/ß/g, "ss")
-    .replace(/ł/g, "l").replace(/đ/g, "d").replace(/ħ/g, "h").replace(/ı/g, "i");
+    .replace(/ł/g, "l").replace(/đ/g, "d").replace(/ħ/g, "h").replace(/ı/g, "i")
+    .replace(/[-'.]/g, " ").replace(/\s+/g, " ").trim(); // hyphens/apostrophes ≈ space (double-barrel names)
 }
 
 // The real players.json is a wrapper object: { generated, seasons_covered,
@@ -97,15 +98,20 @@ export function searchPlayers(query: string, exclude: Set<string>): Player[] {
   if (query.trim().length < 2) return [];
   const q = normalise(query);
   if (!q) return [];
+  // Used players still surface (so the keyboard can show them disabled), just
+  // sorted after the still-available ones.
+  const used = (id: string) => (exclude.has(id) ? 1 : 0);
   if (getVariant() === "wc") {
     return _wcIndex
-      .filter((e) => !exclude.has(e.player.id) && e.norm.includes(q))
+      .filter((e) => e.norm.includes(q))
+      .sort((a, b) => used(a.player.id) - used(b.player.id))
       .slice(0, 8)
       .map((e) => e.player) as unknown as Player[];
   }
   if (!_db) return [];
   return _searchIndex
-    .filter((e) => !exclude.has(e.player.id) && e.norm.includes(q))
+    .filter((e) => e.norm.includes(q))
+    .sort((a, b) => used(a.player.id) - used(b.player.id))
     .slice(0, 8)
     .map((e) => e.player);
 }
