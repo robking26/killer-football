@@ -10,25 +10,25 @@
   --brand-2:   #00FF85;
   --brand-dim: #00C8D8;
   --brand-ink: #04140C;
-  --bg:        #0A1020;
-  --bg2:       #10182A;
-  --surface:   #141B30;
-  --surface2:  #1A2238;
-  --surface3:  #232C46;
-  --border:    #283354;
-  --border2:   #34406A;
+  --bg:        #0E0A24;
+  --bg2:       #140E2E;
+  --surface:   #1A1338;
+  --surface2:  #221A47;
+  --surface3:  #2C2358;
+  --border:    #2F2656;
+  --border2:   #3E3270;
   --text:      #FFFFFF;
-  --text2:     #9BA3B8;
-  --text3:     #5A6B82;
+  --text2:     #B6B0D2;
+  --text3:     #8C86B2;
 
-  /* Themeable in-game accent + surfaces (default = Premier-League cyan/green) */
+  /* Themeable in-game accent + surfaces (default = Premier-League purple/cyan/green) */
   --accent:     #04F5FF;
   --accent-2:   #00FF85;
   --accent-rgb: 4,245,255;
-  --app-bg:     #0A1020;
-  --card:       #141B30;
-  --card-2:     #0F1525;
-  --line:       #233052;
+  --app-bg:     #0E0A24;
+  --card:       #1A1338;
+  --card-2:     #140E2C;
+  --line:       #2F2656;
 }
 
 /* World Cup theme — green/blue accents on a deep-blue field */
@@ -43,8 +43,8 @@
   --surface3:  #20396E;
   --border:    #213A72;
   --border2:   #2A4380;
-  --text2:     #9BA3B8;
-  --text3:     #5A6B8C;
+  --text2:     #AEBAD6;
+  --text3:     #8497BC;
   --accent:     #2EE6A6;
   --accent-2:   #2D6CFF;
   --accent-rgb: 46,230,166;
@@ -224,11 +224,29 @@ body::before {
 /* ── Variant hero title gradients (original; evoke each competition's palette) ── */
 @keyframes wcSweep { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
 .pl-hero {
-  background: linear-gradient(100deg, #04F5FF 0%, #00FF85 32%, #00E6C4 56%, #2D9CFF 84%, #04F5FF 100%);
+  background: linear-gradient(100deg, #04F5FF 0%, #00FF85 26%, #2D9CFF 50%, #8B5CF6 76%, #04F5FF 100%);
   background-size: 220% auto;
   -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent; color: transparent;
   animation: wcSweep 6s linear infinite;
+}
+
+/* ── Panini-style holographic foil (World Cup) ──────────────────────────────── */
+@keyframes foilSweep { 0% { transform: translateX(-140%) skewX(-14deg); } 55%, 100% { transform: translateX(260%) skewX(-14deg); } }
+@keyframes holoShift { 0% { background-position: 0% 50%; } 100% { background-position: 220% 50%; } }
+.foil { position: relative; overflow: hidden; isolation: isolate; }
+.foil::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 42%;
+  background: linear-gradient(105deg, transparent, rgba(255,255,255,0.6), transparent);
+  transform: translateX(-140%) skewX(-14deg);
+  animation: foilSweep 4.6s ease-in-out infinite;
+  pointer-events: none; mix-blend-mode: screen; z-index: 2;
+}
+.holo::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; z-index: 1;
+  background: linear-gradient(115deg, rgba(255,0,170,0.22), rgba(0,229,255,0.22) 22%, rgba(255,229,0,0.20) 45%, rgba(0,255,128,0.22) 68%, rgba(140,80,255,0.22) 90%);
+  background-size: 240% 240%; mix-blend-mode: color-dodge; opacity: 0.5;
+  animation: holoShift 7s linear infinite;
 }
 .wc-hero {
   background: linear-gradient(100deg, #E63946 0%, #FFC93C 28%, #00C176 55%, #2D6CFF 82%, #E63946 100%);

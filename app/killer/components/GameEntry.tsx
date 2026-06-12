@@ -17,6 +17,7 @@ import OrderReveal from "./OrderReveal";
 import GameScreen from "./GameScreen";
 import WinnerScreen from "./WinnerScreen";
 import BotDriver from "./BotDriver";
+import ExampleQuestions from "./ExampleQuestions";
 
 const SKILLS = [
   { label: "Rookie", value: 0.4 },
@@ -111,7 +112,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
         background: isWC
           ? "radial-gradient(700px circle at 88% 6%, rgba(45,108,255,0.16), transparent 60%), radial-gradient(560px circle at 4% 96%, rgba(0,193,118,0.14), transparent 60%)"
-          : "radial-gradient(680px circle at 86% 4%, rgba(4,245,255,0.16), transparent 58%), radial-gradient(620px circle at 4% 98%, rgba(0,255,133,0.12), transparent 60%)" }} />
+          : "radial-gradient(620px circle at 88% 2%, rgba(4,245,255,0.16), transparent 56%), radial-gradient(580px circle at 4% 96%, rgba(139,92,246,0.22), transparent 60%), radial-gradient(520px circle at 52% 118%, rgba(0,255,133,0.10), transparent 60%)" }} />
 
       <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-6 relative">
 
@@ -126,26 +127,37 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
               <span className="pl-hero">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
             </h1>
           )}
-          <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "#4A5568" }}>
+          <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "var(--text2)" }}>
             {isWC ? "World Cup trivia · last man standing" : "Premier League trivia · last man standing"}
           </p>
         </div>
 
         {screen === "home" && (
           <div className="flex flex-col gap-3">
-            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary />
-            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} />
-            <ModeButton
-              title="Network game"
-              sub="Host or join a room"
-              emoji="🌐"
-              onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")}
-            />
+            <ExampleQuestions variant={variant} />
+
+            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary foil={isWC} />
+            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} foil={isWC} />
+            <ModeButton title="Network game" sub="Host or join a room" emoji="🌐" foil={isWC}
+              onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")} />
 
             <VariantToggle isWC={isWC} onToggle={switchVariant} />
-            <p className="text-center font-body" style={{ color: "var(--text3)", fontSize: 11, marginTop: 8 }}>
+            <p className="text-center font-body" style={{ color: "var(--text2)", fontSize: 11, marginTop: 8 }}>
               Tap to switch competition
             </p>
+
+            <div className="flex flex-col items-center gap-3 mt-4">
+              <a href="/killer/how-to-play"
+                className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm"
+                style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
+                How to play
+              </a>
+              <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
+                className="flex items-center gap-1.5 rounded-full font-body"
+                style={{ height: 34, padding: "0 16px", background: "var(--card-2)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600 }}>
+                ☕ Support Borky Labs
+              </a>
+            </div>
           </div>
         )}
 
@@ -154,7 +166,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             <Back onClick={() => setScreen("home")} />
             <div>
               <h2 className="font-display font-black text-3xl uppercase text-white leading-none">Local game</h2>
-              <p className="font-body text-sm mt-1" style={{ color: "#4A5568" }}>Add 2–8 players. Pass the phone each turn.</p>
+              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>Add 2–8 players. Pass the phone each turn.</p>
             </div>
             <div className="flex flex-col gap-2">
               {names.map((nm, i) => (
@@ -164,7 +176,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
                     className="flex-1 rounded-xl px-4 py-3 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}
                     placeholder={`Player ${i + 1}`} maxLength={16} />
                   {names.length > 2 && (
-                    <button onClick={() => setNames((a) => a.filter((_, j) => j !== i))} className="btn-press w-9 h-9 rounded-xl flex-shrink-0" style={{ background: "var(--card)", border: "1px solid var(--line)", color: "#4A5568" }}>✕</button>
+                    <button onClick={() => setNames((a) => a.filter((_, j) => j !== i))} className="btn-press w-9 h-9 rounded-xl flex-shrink-0" style={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--text2)" }}>✕</button>
                   )}
                 </div>
               ))}
@@ -181,7 +193,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             <Back onClick={() => setScreen("home")} />
             <div>
               <h2 className="font-display font-black text-3xl uppercase text-white leading-none">Vs bots</h2>
-              <p className="font-body text-sm mt-1" style={{ color: "#4A5568" }}>You against AI players.</p>
+              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>You against AI players.</p>
             </div>
             <Field label="Your name">
               <input value={botName} onChange={(e) => setBotName(e.target.value)} className="w-full rounded-xl px-4 py-3 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} placeholder="You" maxLength={16} />
@@ -211,7 +223,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
           const ray = toWC ? "#2EE6A6" : "#04F5FF";
           const cols = toWC
             ? ["#00C176", "#2D6CFF", "#FFC93C", "#E63946", "#ffffff"]
-            : ["#04F5FF", "#00FF85", "#2D9CFF", "#9DF7FF", "#ffffff"];
+            : ["#04F5FF", "#00FF85", "#2D9CFF", "#8B5CF6", "#ffffff"];
           return (
             <motion.div
               key="curtain"
@@ -219,7 +231,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
               style={{ zIndex: 100, overflow: "hidden",
                 background: toWC
                   ? "radial-gradient(130% 100% at 50% 35%, #16315F 0%, #0A1A3A 55%, #050D22 100%)"
-                  : "radial-gradient(130% 100% at 50% 35%, #133058 0%, #0A1020 55%, #060B16 100%)" }}
+                  : "radial-gradient(130% 100% at 50% 35%, #2D1A60 0%, #0E0A24 55%, #070418 100%)" }}
               initial={{ y: "100%" }}
               animate={{ y: curtain.phase === "cover" ? "0%" : "-110%" }}
               transition={{ duration: curtain.phase === "cover" ? 0.55 : 0.62,
@@ -277,20 +289,23 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   );
 }
 
-function ModeButton({ title, sub, emoji, onClick, primary, disabled }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean }) {
+function ModeButton({ title, sub, emoji, onClick, primary, disabled, foil }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean; foil?: boolean }) {
   return (
     <button onClick={disabled ? undefined : onClick} disabled={disabled}
-      className="btn-press w-full rounded-2xl px-5 py-4 flex items-center gap-4 text-left"
+      className={`btn-press w-full rounded-2xl ${foil ? "foil holo" : ""}`}
       style={{
         background: primary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
         border: primary ? "none" : "1px solid var(--line)",
         opacity: disabled ? 0.5 : 1,
       }}>
-      <span style={{ fontSize: 26 }}>{emoji}</span>
-      <div>
-        <p className="font-display font-black text-xl uppercase leading-none" style={{ color: primary ? "#08121f" : "#fff" }}>{title}</p>
-        <p className="font-body text-xs mt-1" style={{ color: primary ? "rgba(8,18,31,0.7)" : "#4A5568" }}>{sub}</p>
-      </div>
+      {/* content sits above the foil/holo overlays */}
+      <span className="flex items-center gap-4 text-left px-5 py-4 w-full" style={{ position: "relative", zIndex: 3 }}>
+        <span style={{ fontSize: 26 }}>{emoji}</span>
+        <span className="block">
+          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: primary ? "#06140C" : "#fff" }}>{title}</span>
+          <span className="font-body text-xs mt-1 block" style={{ color: primary ? "rgba(6,20,12,0.78)" : "var(--text2)" }}>{sub}</span>
+        </span>
+      </span>
     </button>
   );
 }
@@ -299,20 +314,20 @@ function StartButton({ disabled, onClick, ready, style, label }: { disabled: boo
   return (
     <button onClick={onClick} disabled={disabled}
       className="btn-press w-full py-5 rounded-2xl font-display font-black uppercase text-2xl tracking-wide mt-1"
-      style={disabled ? { background: "#1E2530", color: "#4A5568" } : style}>
+      style={disabled ? { background: "#1E2530", color: "var(--text2)" } : style}>
       {ready ? label : "Loading…"}
     </button>
   );
 }
 
 function Back({ onClick }: { onClick: () => void }) {
-  return <button onClick={onClick} className="font-body text-sm self-start" style={{ color: "#4A5568" }}>← Back</button>;
+  return <button onClick={onClick} className="font-body text-sm self-start" style={{ color: "var(--text2)" }}>← Back</button>;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "#4A5568" }}>{label}</p>
+      <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "var(--text2)" }}>{label}</p>
       {children}
     </div>
   );
@@ -326,9 +341,10 @@ function VariantToggle({ isWC, onToggle }: { isWC: boolean; onToggle: () => void
       <button onClick={onToggle} aria-label="Switch competition"
         className="btn-press relative flex items-stretch rounded-full"
         style={{ width: 248, height: 52, background: "var(--card-2)", border: "1px solid var(--line)" }}>
-        {/* sliding knob */}
+        {/* sliding knob (shimmering foil on the World Cup side) */}
         <motion.div
           initial={false}
+          className={isWC ? "foil" : ""}
           animate={{ left: isWC ? 124 : 4 }}
           transition={{ type: "spring", stiffness: 480, damping: 30 }}
           style={{
