@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
 import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall, chooseKiller } from "@/lib/gameLogic";
+import { hapticSuccess, hapticWrong, hapticEliminated, hapticKillerWin, hapticKillerIntro } from "@/lib/haptics";
 import PlayerTray from "./PlayerTray";
 import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
@@ -58,6 +59,7 @@ export default function GameScreen() {
   useEffect(() => {
     if (!store.killerJustArmed) return;
     setShowKillerIntro(true);
+    hapticKillerIntro();
     const t = setTimeout(() => {
       setShowKillerIntro(false);
       useKillerStore.setState({ killerJustArmed: false });
@@ -95,6 +97,11 @@ export default function GameScreen() {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const unsub = onResult((r: ResultDetail) => {
       if (!r.correct) setJustLostLife(r.playerId);
+      // Haptic punctuation for the outcome (felt on every device watching).
+      if (r.isKiller && r.correct) hapticKillerWin();
+      else if (r.isEliminated) hapticEliminated();
+      else if (r.correct) hapticSuccess();
+      else hapticWrong();
       const s = useKillerStore.getState();
       const nextId = nextInOrder(s.turnOrder, s.players, s.activePlayerId);
       const nextName = s.players.find((p) => p.id === nextId)?.name ?? "";
@@ -158,7 +165,7 @@ export default function GameScreen() {
             )}
           </div>
           {store.turnActive && store.timerStartedAt && (
-            <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} onUrgentChange={setUrgent} />
+            <TimerRing startedAt={store.timerStartedAt} duration={30000} size={64} onUrgentChange={setUrgent} haptics={isMyTurn} />
           )}
         </div>
         {/* Difficulty strip */}

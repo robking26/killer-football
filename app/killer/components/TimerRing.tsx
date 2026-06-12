@@ -1,15 +1,17 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { countdownTick } from "@/lib/haptics";
 
 interface Props {
   startedAt: number | null;
   duration: number; // ms
   onExpire?: () => void;
   onUrgentChange?: (urgent: boolean) => void;
+  haptics?: boolean; // pulse the device each of the final 10 seconds (active player only)
   size?: number;
 }
 
-export default function TimerRing({ startedAt, duration, onExpire, onUrgentChange, size = 72 }: Props) {
+export default function TimerRing({ startedAt, duration, onExpire, onUrgentChange, haptics, size = 72 }: Props) {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -31,6 +33,15 @@ export default function TimerRing({ startedAt, duration, onExpire, onUrgentChang
   const urgent = seconds <= 10;
 
   useEffect(() => { onUrgentChange?.(urgent); }, [urgent, onUrgentChange]);
+
+  // Final-10-seconds heartbeat — fire once per second as the clock ticks down.
+  const lastSecond = useRef(99);
+  useEffect(() => {
+    if (haptics && seconds < lastSecond.current && seconds >= 1 && seconds <= 10) {
+      countdownTick(seconds);
+    }
+    lastSecond.current = seconds;
+  }, [seconds, haptics]);
 
   const r = (size / 2) - 5;
   const circumference = 2 * Math.PI * r;

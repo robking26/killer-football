@@ -6,6 +6,7 @@ import { useKillerStore, KillerPlayer } from "@/lib/killerStore";
 import { connectRoom, send, isConfigured } from "@/lib/realtime";
 import { initBindings } from "@/lib/gameLogic";
 import { EVENTS } from "@/lib/pusherClient";
+import { primeHaptics } from "@/lib/haptics";
 import PlayerAvatar from "./PlayerAvatar";
 import { GameVariant } from "@/lib/gameVariant";
 
@@ -80,6 +81,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   // ── Create room (host) ──────────────────────────────────────────────────────
   const createRoom = useCallback(async () => {
     if (!nameInput.trim()) return;
+    primeHaptics();
     setConnecting(true);
     setJoinError("");
 
@@ -114,6 +116,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
     const name = (nameArg ?? nameInput).trim();
     const code = (codeArg ?? codeInput).toUpperCase();
     if (!name || code.length !== 4) return;
+    primeHaptics();
     setConnecting(true);
     setJoinError("");
 

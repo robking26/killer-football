@@ -11,7 +11,8 @@ import { useKillerStore } from "@/lib/killerStore";
 import { loadPlayers, loadWorldCup } from "@/lib/players";
 import { setVariant, GameVariant } from "@/lib/gameVariant";
 import { doOrderRevealDone } from "@/lib/gameLogic";
-import { startTestGame, startLocalGame } from "@/lib/testMode";
+import { startTestGame, startLocalGame, startKillerTest } from "@/lib/testMode";
+import { primeHaptics } from "@/lib/haptics";
 
 import OrderReveal from "./OrderReveal";
 import GameScreen from "./GameScreen";
@@ -75,12 +76,20 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
     useKillerStore.setState({ phase: "home", turnActive: false, winner: null });
   }, []);
 
-  const startLocal = useCallback(() => { setMode("local"); startLocalGame(names); }, [names]);
+  const startLocal = useCallback(() => { primeHaptics(); setMode("local"); startLocalGame(names); }, [names]);
   const startBots = useCallback(() => {
+    primeHaptics();
     setMode("bots");
     startTestGame({ humanName: botName.trim() || "You", botCount, skill });
   }, [botName, botCount, skill]);
+  // Quick-test the Killer Question: a vs-bots game with it armed at round 2.
+  const startKiller = useCallback(() => {
+    primeHaptics();
+    setMode("bots");
+    startKillerTest(botName.trim() || "You");
+  }, [botName]);
   const replay = useCallback(() => {
+    primeHaptics();
     if (mode === "local") startLocalGame(names);
     else startTestGame({ humanName: botName.trim() || "You", botCount, skill });
   }, [mode, names, botName, botCount, skill]);
@@ -142,6 +151,13 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} />
             <ModeButton title="Network game" sub="Host or join a room" emoji="🌐" onClick={() => setScreen("network")} />
 
+            {/* Dev quick-link — jump straight into a game with the Killer armed. */}
+            <button onClick={startKiller} disabled={!dbReady}
+              className="btn-press w-full rounded-xl py-3 flex items-center justify-center gap-2 font-display font-black uppercase text-sm mt-0.5"
+              style={{ background: "rgba(255,59,90,0.10)", border: "1px solid rgba(255,59,90,0.4)", color: "#FF5A74", opacity: dbReady ? 1 : 0.5 }}>
+              ☠️ Test the Killer Question
+            </button>
+
             <a href="/killer/how-to-play"
               className="btn-press block w-full text-center py-3.5 rounded-2xl font-body font-semibold text-sm mt-1"
               style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
@@ -164,28 +180,35 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
         )}
 
         {screen === "local" && (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-5">
             <Back onClick={() => setScreen("home")} />
             <div>
               <h2 className="font-display font-black text-3xl uppercase text-white leading-none">Local game</h2>
-              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>Add 2–8 players. Pass the phone each turn.</p>
+              <p className="font-body text-sm mt-1" style={{ color: "var(--text2)" }}>Pass-and-play on one phone. Hand it round each turn.</p>
             </div>
-            <div className="flex flex-col gap-2">
-              {names.map((nm, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="font-display font-black text-sm w-6 text-center" style={{ color: "var(--accent)" }}>{i + 1}</span>
-                  <input value={nm} onChange={(e) => setNames((a) => a.map((x, j) => (j === i ? e.target.value : x)))}
-                    className="flex-1 rounded-xl px-4 py-3 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}
-                    placeholder={`Player ${i + 1}`} maxLength={16} />
-                  {names.length > 2 && (
-                    <button onClick={() => setNames((a) => a.filter((_, j) => j !== i))} className="btn-press w-9 h-9 rounded-xl flex-shrink-0" style={{ background: "var(--card)", border: "1px solid var(--line)", color: "var(--text2)" }}>✕</button>
-                  )}
-                </div>
-              ))}
-              {names.length < 8 && (
-                <button onClick={() => setNames((a) => [...a, ""])} className="btn-press py-3 rounded-xl font-body text-sm" style={{ background: "var(--card)", border: "1px dashed var(--line)", color: "var(--accent)" }}>+ Add player</button>
-              )}
-            </div>
+
+            <Field label="Players">
+              <div className="flex items-center gap-3">
+                <Stepper value={names.length} min={2} max={8} onChange={(n) => setNames((a) => (
+                  n > a.length ? [...a, ...Array(n - a.length).fill("")] : a.slice(0, n)
+                ))} />
+                <p className="font-body text-sm" style={{ color: "var(--text2)" }}>sharing one phone</p>
+              </div>
+            </Field>
+
+            <Field label="Names">
+              <div className="flex flex-col gap-2">
+                {names.map((nm, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <span className="font-display font-black text-sm w-6 text-center flex-shrink-0" style={{ color: "var(--accent)" }}>{i + 1}</span>
+                    <input value={nm} onChange={(e) => setNames((a) => a.map((x, j) => (j === i ? e.target.value : x)))}
+                      className="flex-1 rounded-xl px-4 py-3 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}
+                      placeholder={`Player ${i + 1}`} maxLength={16} />
+                  </div>
+                ))}
+              </div>
+            </Field>
+
             <StartButton disabled={!dbReady || names.map((n) => n.trim()).filter(Boolean).length < 2} onClick={startLocal} ready={dbReady} style={accentBtn} label="Start game ⚽" />
           </div>
         )}

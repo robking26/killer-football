@@ -10,6 +10,8 @@ import { resetQuestionHistory } from "./killerQuestions";
 import { resetWorldCupHistory } from "./worldCupQuestions";
 import { getVariant } from "./gameVariant";
 
+function randInt<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
+
 const BOT_NAMES = [
   "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana",
   "Iggy", "Jonel", "Kira", "Luca", "Mara",
@@ -27,7 +29,9 @@ function resetHistory(): void {
 }
 
 // Shared fresh-game state — used by both "vs bots" and "local" setups.
-function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean): void {
+// killerArmRound lets the quick-test shortcut arm the Killer Question early;
+// otherwise it lands on a random round (3–5), mirroring doStartGame.
+function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean, killerArmRound?: number): void {
   const turnOrder = players.map((p) => p.id).sort(() => Math.random() - 0.5);
   resetHistory();
   useKillerStore.setState({
@@ -48,6 +52,7 @@ function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean)
     currentQuestion: null,
     timerStartedAt: null,
     turnActive: false,
+    turnPhase: "answer",
     myAnswer: "",
     inputValue: "",
 
@@ -56,6 +61,13 @@ function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean)
     eightBallQuestion: null,
     eightBallResult: null,
     eightBallAttempted: false,
+
+    // Killer Question — armed for a random round (or an early override for testing).
+    killerArmRound: killerArmRound ?? randInt([3, 4, 5]),
+    killerAvailable: true,
+    killerArmed: false,
+    killerJustArmed: false,
+    killerTurn: false,
 
     lastResult: null,
     winner: null,
@@ -103,10 +115,18 @@ function makeBots(n: number): KillerPlayer[] {
  * renders the normal phase screens; OrderReveal's onDone (doOrderRevealDone)
  * kicks off the first turn because we're the host.
  */
-export function startTestGame(cfg: TestConfig): void {
+export function startTestGame(cfg: TestConfig, killerArmRound?: number): void {
   const spectate = cfg.humanName.trim() === "";
   const bots = makeBots(cfg.botCount);
   const human = mkPlayer("you", cfg.humanName.trim() || "You", true);
   const players = spectate ? bots : [human, ...bots];
-  launch(players, spectate ? "" : "you", false);
+  launch(players, spectate ? "" : "you", false, killerArmRound);
+}
+
+/**
+ * Quick-test shortcut: a you-vs-bots game with the Killer Question armed almost
+ * immediately (round 2), so it can be exercised without playing several rounds.
+ */
+export function startKillerTest(humanName = "You"): void {
+  startTestGame({ humanName, botCount: 3, skill: 0.65 }, 2);
 }
