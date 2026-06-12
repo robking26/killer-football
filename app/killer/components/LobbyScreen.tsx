@@ -57,7 +57,8 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
     const params = new URLSearchParams(window.location.search);
 
     const fromV = params.get("from");
-    if (fromV === "test" || fromV === "wc-test") setHomeHref(`/killer/${fromV}`);
+    if (fromV === "wc-test") setHomeHref("/killer/wc-test");
+    else if (fromV === "test") setHomeHref("/");
 
     // Coming from the homepage Network screen: open the chosen form directly.
     const start = params.get("start");

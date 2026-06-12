@@ -42,7 +42,7 @@ function sections(isWC: boolean) {
 export default async function HowToPlay({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const { from } = await searchParams;
   const isWC = from === "wc-test";
-  const home = from === "wc-test" ? "/killer/wc-test" : from === "test" ? "/killer/test" : "/killer";
+  const home = from === "wc-test" ? "/killer/wc-test" : from === "test" ? "/" : "/killer";
   const comp = isWC ? "World Cup Killer" : "Prem Killer";
 
   return (

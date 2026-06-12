@@ -113,7 +113,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
                 if (curtain.phase === "cover") {
                   setVariantState(curtain.to);
                   shellRef.current?.scrollTo({ top: 0 }); // land on the new homepage at the top
-                  try { window.history.replaceState(null, "", toWC ? "/killer/wc-test" : "/killer/test"); } catch {}
+                  try { window.history.replaceState(null, "", toWC ? "/killer/wc-test" : "/"); } catch {}
                   confetti({ particleCount: 130, spread: 100, startVelocity: 48, origin: { y: 0.46 }, colors: cols, scalar: 1.1 });
                   confetti({ particleCount: 60, angle: 60, spread: 75, origin: { x: 0, y: 0.65 }, colors: cols });
                   confetti({ particleCount: 60, angle: 120, spread: 75, origin: { x: 1, y: 0.65 }, colors: cols });

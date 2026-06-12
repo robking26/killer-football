@@ -25,7 +25,7 @@ const SKILLS = [
 export default function ModeRunner({ variant, mode }: { variant: GameVariant; mode: "local" | "bots" }) {
   const router = useRouter();
   const isWC = variant === "wc";
-  const home = isWC ? "/killer/wc-test" : "/killer/test";
+  const home = isWC ? "/killer/wc-test" : "/";
 
   const [dbReady, setDbReady] = useState(false);
   const [started, setStarted] = useState(false);
