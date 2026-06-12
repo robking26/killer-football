@@ -2,5 +2,5 @@
 import GameEntry from "../components/GameEntry";
 
 export default function PremHome() {
-  return <GameEntry variant="pl" />;
+  return <GameEntry initialVariant="pl" />;
 }

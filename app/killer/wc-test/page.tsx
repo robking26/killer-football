@@ -2,5 +2,5 @@
 import GameEntry from "../components/GameEntry";
 
 export default function WorldCupHome() {
-  return <GameEntry variant="wc" />;
+  return <GameEntry initialVariant="wc" />;
 }

@@ -4,6 +4,7 @@
 // (you + AI), or Network (host/join a room). Local + Vs bots run on this device;
 // Network hands off to the existing realtime lobby at /killer.
 import { useEffect, useState, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useKillerStore } from "@/lib/killerStore";
 import { loadPlayers, loadWorldCup } from "@/lib/players";
@@ -25,13 +26,16 @@ const SKILLS = [
 type Screen = "home" | "local" | "bots";
 type Mode = "local" | "bots" | null;
 
-export default function GameEntry({ variant }: { variant: GameVariant }) {
+export default function GameEntry({ initialVariant }: { initialVariant: GameVariant }) {
   const router = useRouter();
+  const [variant, setVariantState] = useState<GameVariant>(initialVariant);
   const isWC = variant === "wc";
 
   const [dbReady, setDbReady] = useState(false);
   const [screen, setScreen] = useState<Screen>("home");
   const [mode, setMode] = useState<Mode>(null);
+  // Curtain transition when switching between the Prem & World Cup homepages.
+  const [curtain, setCurtain] = useState<{ active: boolean; to: GameVariant; phase: "cover" | "reveal" }>({ active: false, to: "wc", phase: "cover" });
 
   // Local setup
   const [names, setNames] = useState<string[]>(["", ""]);
@@ -45,13 +49,22 @@ export default function GameEntry({ variant }: { variant: GameVariant }) {
   const players = useKillerStore((s) => s.players);
   const playing = mode !== null && (phase === "order_reveal" || phase === "playing" || phase === "game_over");
 
+  // Apply the active variant + load its database whenever it changes.
   useEffect(() => {
     setVariant(variant);
-    (isWC ? loadWorldCup() : loadPlayers())
+    useKillerStore.setState({ gameVariant: variant });
+    setDbReady(false);
+    (variant === "wc" ? loadWorldCup() : loadPlayers())
       .then(() => setDbReady(true))
       .catch((e) => console.error("[GameEntry DB]", e));
-    return () => setVariant("pl");
-  }, [variant, isWC]);
+  }, [variant]);
+  useEffect(() => () => setVariant("pl"), []);
+
+  // Delightful curtain swap between the two homepages (no page reload).
+  const switchVariant = useCallback(() => {
+    if (curtain.active) return;
+    setCurtain({ active: true, to: isWC ? "pl" : "wc", phase: "cover" });
+  }, [curtain.active, isWC]);
 
   const toHome = useCallback(() => {
     setMode(null);
@@ -128,13 +141,13 @@ export default function GameEntry({ variant }: { variant: GameVariant }) {
               onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")}
             />
 
-            <a href={isWC ? "/killer/test" : "/killer/wc-test"}
-              className="btn-press block text-center py-3.5 mt-3 rounded-2xl font-display font-black text-base uppercase tracking-wide"
+            <button onClick={switchVariant}
+              className="btn-press block w-full text-center py-3.5 mt-3 rounded-2xl font-display font-black text-base uppercase tracking-wide"
               style={isWC
                 ? { background: "var(--card)", border: "1px solid var(--line)", color: "#fff" }
                 : { background: "linear-gradient(135deg, #00C176, #2D6CFF)", color: "#04140C" }}>
               {isWC ? "← Premier League" : "🌍 World Cup mode"}
-            </a>
+            </button>
           </div>
         )}
 
@@ -192,6 +205,59 @@ export default function GameEntry({ variant }: { variant: GameVariant }) {
           </div>
         )}
       </div>
+
+      {/* ── Delightful homepage switch curtain ──────────────────────────────── */}
+      <AnimatePresence>
+        {curtain.active && (
+          <motion.div
+            key="curtain"
+            className="fixed inset-0 flex flex-col items-center justify-center"
+            style={{ zIndex: 100, overflow: "hidden",
+              background: curtain.to === "wc"
+                ? "linear-gradient(150deg, #0A1A3A 0%, #14264F 60%, #0A1A3A 100%)"
+                : "radial-gradient(120% 90% at 50% 30%, #0E1626 0%, #080A0F 70%)" }}
+            initial={{ y: "100%" }}
+            animate={{ y: curtain.phase === "cover" ? "0%" : "-100%" }}
+            transition={{ duration: curtain.phase === "cover" ? 0.5 : 0.6, ease: curtain.phase === "cover" ? [0.34, 1.2, 0.64, 1] : [0.4, 0, 0.9, 1] }}
+            onAnimationComplete={() => {
+              if (curtain.phase === "cover") {
+                setVariantState(curtain.to);
+                setScreen("home");
+                setMode(null);
+                try { window.history.replaceState(null, "", curtain.to === "wc" ? "/killer/wc-test" : "/killer/test"); } catch {}
+                setCurtain((c) => ({ ...c, phase: "reveal" }));
+              } else {
+                setCurtain({ active: false, to: "wc", phase: "cover" });
+              }
+            }}
+          >
+            {/* tri-colour sweep bar for World Cup */}
+            {curtain.to === "wc" && (
+              <motion.div className="wc-bar" initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.5 }}
+                style={{ position: "absolute", top: "32%", left: 0, right: 0, height: 4, transformOrigin: "left" }} />
+            )}
+            <motion.div
+              initial={{ scale: 0.3, rotate: -40, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 12, delay: 0.05 }}
+              style={{ fontSize: 96, lineHeight: 1, filter: "drop-shadow(0 10px 30px rgba(0,0,0,0.5))" }}
+            >
+              {curtain.to === "wc" ? "🌍" : "⚽"}
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}
+              className="font-display font-black uppercase mt-4 text-center" style={{ fontSize: 44, letterSpacing: "-0.02em", lineHeight: 0.95 }}
+            >
+              {curtain.to === "wc" ? (
+                <span className="wc-hero">World Cup</span>
+              ) : (
+                <span style={{ background: "linear-gradient(135deg,#00D4FF,#0090CC)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>Prem</span>
+              )}
+              <br /><span style={{ color: "#fff" }}>Killer</span>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
