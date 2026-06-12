@@ -109,8 +109,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   // ── Setup / home shell ────────────────────────────────────────────────────────
   return (
     <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
-      {/* Background — bold geometric energy for World Cup, soft glows for Prem */}
-      {isWC && <div className="wc-zigzag" style={{ position: "fixed", inset: 0, pointerEvents: "none", opacity: 0.6 }} />}
+      {/* Background — soft accent glows, tinted per competition */}
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
         background: isWC
           ? "radial-gradient(680px circle at 88% 4%, rgba(45,108,255,0.20), transparent 58%), radial-gradient(560px circle at 4% 98%, rgba(46,230,166,0.16), transparent 60%)"
@@ -119,39 +118,28 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
       <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-6 relative">
 
         {/* Title */}
-        <div className="relative flex flex-col items-center">
-          {isWC && (
-            <>
-              <div className="wc-sunburst" style={{ position: "absolute", left: "50%", top: -52, width: 360, height: 360, transform: "translateX(-50%)", borderRadius: "50%", opacity: 0.5, WebkitMaskImage: "radial-gradient(closest-side, #000 22%, transparent 68%)", maskImage: "radial-gradient(closest-side, #000 22%, transparent 68%)", pointerEvents: "none", zIndex: 0 }} />
-              <div style={{ position: "absolute", left: "50%", top: -6, width: 320, height: 170, transform: "translateX(-50%)", background: "radial-gradient(60% 72% at 50% 46%, rgba(8,10,30,0.86), transparent 76%)", pointerEvents: "none", zIndex: 0 }} />
-            </>
+        <div className="text-center">
+          {isWC ? (
+            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 56, letterSpacing: "-0.02em" }}>
+              <span className="wc-hero">World Cup</span><br /><span style={{ color: "#fff" }}>Killer</span>
+            </h1>
+          ) : (
+            <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 60, letterSpacing: "-0.02em" }}>
+              <span className="pl-hero">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
+            </h1>
           )}
-          <div className="relative text-center" style={{ zIndex: 1 }}>
-            {isWC ? (
-              <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 56, letterSpacing: "-0.02em" }}>
-                <span className="wc-hero">World Cup</span><br /><span style={{ color: "#fff", textShadow: "0 2px 14px rgba(0,0,0,0.7)" }}>Killer</span>
-              </h1>
-            ) : (
-              <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: 60, letterSpacing: "-0.02em" }}>
-                <span className="pl-hero">Prem</span><br /><span style={{ color: "#fff" }}>Killer</span>
-              </h1>
-            )}
-            <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "var(--text2)" }}>
-              {isWC ? "World Cup trivia · last man standing" : "Premier League trivia · last man standing"}
-            </p>
-          </div>
+          <p className="font-body text-xs mt-3 uppercase tracking-widest" style={{ color: "var(--text2)" }}>
+            {isWC ? "World Cup trivia · last man standing" : "Premier League trivia · last man standing"}
+          </p>
         </div>
 
         {screen === "home" && (
           <div className="flex flex-col gap-3">
             <ExampleQuestions variant={variant} />
 
-            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")}
-              primary={!isWC} tint={isWC ? "linear-gradient(135deg, #2EE6A6, #00B894)" : undefined} />
-            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")}
-              tint={isWC ? "linear-gradient(135deg, #2D6CFF, #7C4DFF)" : undefined} />
+            <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => setScreen("local")} primary />
+            <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => setScreen("bots")} />
             <ModeButton title="Network game" sub="Host or join a room" emoji="🌐"
-              tint={isWC ? "linear-gradient(135deg, #FFC93C, #FF7A1A)" : undefined}
               onClick={() => router.push(isWC ? "/killer?mode=wc" : "/killer")} />
 
             <VariantToggle isWC={isWC} onToggle={switchVariant} />
@@ -302,25 +290,21 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
   );
 }
 
-// `tint` = a bold flat-colour block (World Cup), with dark ink. Otherwise the
-// Prem accent fill (primary) or a dark card.
-function ModeButton({ title, sub, emoji, onClick, primary, disabled, tint }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean; tint?: string }) {
-  const bold = !!tint || primary;
+// The primary action gets the accent fill (dark ink); the rest are dark cards.
+function ModeButton({ title, sub, emoji, onClick, primary, disabled }: { title: string; sub: string; emoji: string; onClick: () => void; primary?: boolean; disabled?: boolean }) {
   return (
     <button onClick={disabled ? undefined : onClick} disabled={disabled}
       className="btn-press w-full rounded-2xl"
       style={{
-        position: "relative", overflow: "hidden",
-        background: tint ? tint : primary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
-        border: bold ? "none" : "1px solid var(--line)",
+        background: primary ? "linear-gradient(135deg, var(--accent), var(--accent-2))" : "var(--card)",
+        border: primary ? "none" : "1px solid var(--line)",
         opacity: disabled ? 0.5 : 1,
-        boxShadow: tint ? "0 8px 22px rgba(0,0,0,0.4), inset 0 -4px 0 rgba(0,0,0,0.18)" : undefined,
       }}>
-      <span className="flex items-center gap-4 text-left px-5 py-4 w-full" style={{ position: "relative", zIndex: 2 }}>
+      <span className="flex items-center gap-4 text-left px-5 py-4 w-full">
         <span style={{ fontSize: 27 }}>{emoji}</span>
         <span className="block">
-          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: bold ? "#0A0A14" : "#fff" }}>{title}</span>
-          <span className="font-body text-xs mt-1 block font-semibold" style={{ color: bold ? "rgba(10,10,20,0.74)" : "var(--text2)" }}>{sub}</span>
+          <span className="font-display font-black text-xl uppercase leading-none block" style={{ color: primary ? "#08121f" : "#fff" }}>{title}</span>
+          <span className="font-body text-xs mt-1 block" style={{ color: primary ? "rgba(8,18,31,0.72)" : "var(--text2)" }}>{sub}</span>
         </span>
       </span>
     </button>

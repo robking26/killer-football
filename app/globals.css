@@ -259,20 +259,6 @@ body::before {
   background: linear-gradient(90deg, #E63946, #FFC93C 33%, #00C176 66%, #2D6CFF);
 }
 
-/* ── Bold geometric World Cup motifs (original; FIFA-26-vibe colour energy) ──── */
-@keyframes sunSpin { from { transform: translateX(-50%) rotate(0deg); } to { transform: translateX(-50%) rotate(360deg); } }
-.wc-sunburst {
-  background: repeating-conic-gradient(from 0deg,
-    #FFC93C 0deg 9deg, #2EE6A6 9deg 18deg, #2D6CFF 18deg 27deg, #FF3B6B 27deg 36deg, #B14BFF 36deg 45deg);
-  animation: sunSpin 55s linear infinite;
-}
-@keyframes zigDrift { from { background-position: 0 0; } to { background-position: 84px 0; } }
-.wc-zigzag {
-  background-image: repeating-linear-gradient(135deg,
-    rgba(46,230,166,0.06) 0 14px, rgba(45,108,255,0.06) 14px 28px, transparent 28px 42px);
-  animation: zigDrift 14s linear infinite;
-}
-
 /* Timer ring */
 @keyframes timerPulse {
   0%, 100% { opacity: 1; }
