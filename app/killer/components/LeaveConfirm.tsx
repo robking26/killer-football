@@ -1,9 +1,17 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 // ── Leave intercept hook ──────────────────────────────────────────────────────
+// Traps the back button so a mid-game exit asks for confirmation. The callback
+// is held in a ref so the effect runs ONCE (keyed only on `active`) — otherwise
+// a fresh `onIntercept` closure each render re-ran the effect and called
+// history.pushState on every render, which iOS Safari caps at 100/30s and
+// throws a SecurityError (an iPhone-only crash; other browsers don't limit it).
 export function useLeaveIntercept(active: boolean, onIntercept: () => void) {
+  const cb = useRef(onIntercept);
+  cb.current = onIntercept;
+
   useEffect(() => {
     if (!active) return;
 
@@ -15,7 +23,7 @@ export function useLeaveIntercept(active: boolean, onIntercept: () => void) {
 
     const handlePopState = () => {
       window.history.pushState(null, "", window.location.href);
-      onIntercept();
+      cb.current();
     };
 
     window.history.pushState(null, "", window.location.href);
@@ -26,7 +34,7 @@ export function useLeaveIntercept(active: boolean, onIntercept: () => void) {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("popstate", handlePopState);
     };
-  }, [active, onIntercept]);
+  }, [active]);
 }
 
 // ── Leave confirmation dialog ─────────────────────────────────────────────────
