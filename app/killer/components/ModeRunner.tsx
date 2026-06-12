@@ -15,6 +15,7 @@ import OrderReveal from "./OrderReveal";
 import GameScreen from "./GameScreen";
 import WinnerScreen from "./WinnerScreen";
 import BotDriver from "./BotDriver";
+import NameField from "./NameField";
 
 const SKILLS = [
   { label: "Rookie", value: 0.4, hint: "Forgiving" },
@@ -141,9 +142,10 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
                 {names.map((nm, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <span className="font-display font-black text-sm w-6 text-center flex-shrink-0" style={{ color: "var(--accent)" }}>{i + 1}</span>
-                    <input value={nm} onChange={(e) => setNames((a) => a.map((x, j) => (j === i ? e.target.value : x)))}
-                      className="flex-1 rounded-xl px-4 py-3 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}
-                      placeholder={`Player ${i + 1}`} maxLength={16} />
+                    <div className="flex-1">
+                      <NameField value={nm} onChange={(v) => setNames((a) => a.map((x, j) => (j === i ? v : x)))}
+                        placeholder={`Player ${i + 1}`} maxLength={16} />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -159,7 +161,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
             </div>
 
             <Field label="Your name">
-              <input value={botName} onChange={(e) => setBotName(e.target.value)} className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} placeholder="You" maxLength={16} />
+              <NameField value={botName} onChange={setBotName} placeholder="You" maxLength={16} />
             </Field>
 
             <Field label="AI opponents">

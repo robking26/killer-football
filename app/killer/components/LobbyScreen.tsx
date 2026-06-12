@@ -8,6 +8,7 @@ import { initBindings } from "@/lib/gameLogic";
 import { EVENTS } from "@/lib/pusherClient";
 import { primeHaptics } from "@/lib/haptics";
 import PlayerAvatar from "./PlayerAvatar";
+import NameField from "./NameField";
 import { GameVariant } from "@/lib/gameVariant";
 
 interface Props {
@@ -132,7 +133,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   // ── CHOOSE — consistent with the Local / Vs bots setup pages ─────────────────
   if (store.phase !== "lobby" && mode === "choose") {
     return (
-      <Setup onHome={goHome} title="Network game" sub="Everyone plays on their own phone. Host a room or join with a 4-letter code.">
+      <Setup onHome={goHome} title="Network game" sub="Up to 8 players, each on their own phone. Host a room or join with a 4-letter code.">
         {!store.pusherConfigured && (
           <div className="rounded-2xl p-4" style={{ background: "rgba(255,184,0,0.08)", border: "1px solid rgba(255,184,0,0.25)" }}>
             <p className="text-center font-body text-sm" style={{ color: "#FFB800" }}>⚠️ Pusher not configured — add env vars to Vercel</p>
@@ -147,11 +148,9 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   // ── CREATE (host name form) ──────────────────────────────────────────────────
   if (mode === "create" && store.phase !== "lobby") {
     return (
-      <Setup onBack={() => setMode("choose")} title="Create room" sub="You're the host — friends join your room.">
+      <Setup onBack={() => setMode("choose")} title="Create room" sub="You're the host — invite up to 8 players to join.">
         <Field label="Your name">
-          <input value={nameInput} onChange={(e) => setNameInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && createRoom()} maxLength={20} placeholder="Enter your name"
-            className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
+          <NameField value={nameInput} onChange={setNameInput} maxLength={20} placeholder="Enter your name" />
         </Field>
         <StartButton disabled={connecting || !nameInput.trim()} onClick={createRoom}
           label={connecting ? "Creating…" : "Create room ⚽"} />
@@ -167,9 +166,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
         title={fromLink ? "You're invited" : "Join room"}
         sub={fromLink ? `Joining room ${codeInput}` : "Enter the host's 4-letter room code."}>
         <Field label="Your name">
-          <input value={nameInput} onChange={(e) => setNameInput(e.target.value)} autoFocus={fromLink}
-            onKeyDown={(e) => { if (e.key === "Enter" && ready) joinRoom(); }} maxLength={20} placeholder="Enter your name"
-            className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
+          <NameField value={nameInput} onChange={setNameInput} autoFocus={fromLink} maxLength={20} placeholder="Enter your name" />
         </Field>
         {!fromLink && (
           <Field label="Room code">

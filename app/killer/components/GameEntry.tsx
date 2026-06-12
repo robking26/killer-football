@@ -65,7 +65,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
 
           <ModeButton title="Local game" sub="2–8 players, one phone" emoji="📱" onClick={() => router.push(`${base}/local`)} />
           <ModeButton title="Vs bots" sub="You against the AI" emoji="🤖" onClick={() => router.push(`${base}/bots`)} />
-          <ModeButton title="Network game" sub="Host or join a room" emoji="🌐"
+          <ModeButton title="Network game" sub="Up to 8 players, own phones" emoji="🌐"
             onClick={() => router.push(`${base}/network`)} />
 
           <a href={`/howtoplay?from=${fromTag}`}
