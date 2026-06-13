@@ -1,17 +1,69 @@
 import { NextRequest, NextResponse } from "next/server";
-import { record } from "@/lib/statsStore";
+import { record, recordQuestion, QEvent } from "@/lib/statsStore";
 
-// Only known event fields may be incremented (this endpoint is public).
+// Only known counter fields may be incremented (this endpoint is public).
 const OK = /^(visit|games_started|games_completed|answers_correct|answers_wrong|answers_timeout|killer_taken|killer_won|share_clicked|elim_round:(1[0-5]|[1-9])|mode:(local|bots|network)|variant:(pl|wc)|diff:(rookie|decent|brutal))$/;
+
+function device(ua: string): string {
+  if (/ipad|tablet/i.test(ua)) return "tablet";
+  if (/mobile|android|iphone|ipod/i.test(ua)) return "mobile";
+  return "desktop";
+}
+function browser(ua: string): string {
+  if (/edg/i.test(ua)) return "edge";
+  if (/opr|opera/i.test(ua)) return "opera";
+  if (/firefox|fxios/i.test(ua)) return "firefox";
+  if (/chrome|crios/i.test(ua)) return "chrome";
+  if (/safari/i.test(ua)) return "safari";
+  return "other";
+}
+function source(ref: string): string {
+  const r = ref.toLowerCase();
+  if (!r) return "direct";
+  if (/whatsapp|wa\.me|facebook|fb\.|instagram|t\.co|twitter|x\.com|reddit|tiktok|linkedin|snapchat|telegram/.test(r)) return "social";
+  if (/google|bing|duckduckgo|yahoo|ecosia|search/.test(r)) return "search";
+  if (/footballkiller\.com|localhost/.test(r)) return "direct";
+  return "referral";
+}
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+
+    // Per-question quality event.
+    if (body.q && typeof body.q === "object") {
+      const q = body.q;
+      const valid = typeof q.id === "string" && /^[a-z0-9]{1,12}$/.test(q.id)
+        && typeof q.text === "string"
+        && (q.outcome === "correct" || q.outcome === "wrong" || q.outcome === "timeout");
+      if (valid) {
+        const ev: QEvent = {
+          id: q.id, text: String(q.text).slice(0, 160),
+          difficulty: Math.max(1, Math.min(8, Number(q.difficulty) || 1)),
+          variant: q.variant === "wc" ? "wc" : "pl",
+          outcome: q.outcome, ms: Math.max(0, Math.min(120000, Number(q.ms) || 0)), elim: !!q.elim,
+        };
+        await recordQuestion(ev);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     const fields = (Array.isArray(body.fields) ? body.fields : [])
       .filter((f: unknown): f is string => typeof f === "string" && OK.test(f))
       .slice(0, 8);
     const uid = typeof body.uid === "string" ? body.uid.slice(0, 40) : undefined;
-    if (fields.length) await record(fields, uid);
+
+    // On a visit, capture audience dimensions server-side (trusted).
+    const extra: string[] = [];
+    if (fields.includes("visit")) {
+      const ua = req.headers.get("user-agent") || "";
+      const cc = (req.headers.get("x-vercel-ip-country") || "ZZ").toUpperCase();
+      extra.push(`device:${device(ua)}`, `browser:${browser(ua)}`,
+        `country:${/^[A-Z]{2}$/.test(cc) ? cc : "ZZ"}`,
+        `src:${source(typeof body.ref === "string" ? body.ref : "")}`);
+    }
+
+    if (fields.length) await record([...fields, ...extra], uid);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ ok: false }, { status: 500 });

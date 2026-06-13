@@ -18,6 +18,7 @@ export function statsConfigured(): boolean { return !!(REST_URL && REST_TOKEN); 
 // ── in-memory fallback (dev / no KV) ──────────────────────────────────────────
 const memH: Record<string, Record<string, number>> = {};
 const memS: Record<string, Set<string>> = {};
+const memHS: Record<string, Record<string, string>> = {};
 
 async function kv(cmd: (string | number)[]): Promise<unknown> {
   const r = await fetch(REST_URL as string, {
@@ -37,6 +38,14 @@ function hincr(key: string, field: string) {
 function sadd(key: string, member: string, ttl: number) {
   if (!statsConfigured()) { (memS[key] ??= new Set()).add(member); return Promise.resolve(); }
   return Promise.all([kv(["SADD", key, member]), kv(["EXPIRE", key, ttl])]);
+}
+function hincrBy(key: string, field: string, by: number) {
+  if (!statsConfigured()) { (memH[key] ??= {})[field] = ((memH[key]?.[field]) || 0) + by; return Promise.resolve(); }
+  return kv(["HINCRBY", key, field, by]);
+}
+function hset(key: string, field: string, val: string) {
+  if (!statsConfigured()) { (memHS[key] ??= {})[field] = val; return Promise.resolve(); }
+  return kv(["HSET", key, field, val]);
 }
 
 export function dayKey(d = new Date()): string { return d.toISOString().slice(0, 10); }
@@ -65,7 +74,52 @@ export async function record(fields: string[], uid?: string): Promise<void> {
   await Promise.all(ops);
 }
 
+// ── per-question quality ──────────────────────────────────────────────────────
+export interface QEvent { id: string; text: string; difficulty: number; variant: string; outcome: "correct" | "wrong" | "timeout"; ms: number; elim: boolean }
+export interface QStat { id: string; text: string; difficulty: number; variant: string; seen: number; correct: number; wrong: number; timeout: number; elim: number; correctPct: number; avgMs: number }
+
+export async function recordQuestion(q: QEvent): Promise<void> {
+  const ops: Promise<unknown>[] = [
+    hset("q:meta", q.id, JSON.stringify({ t: q.text, d: q.difficulty, v: q.variant })),
+    hincrBy("q:seen", q.id, 1),
+    hincrBy(`q:${q.outcome}`, q.id, 1),
+    hincrBy("q:ms", q.id, Math.round(q.ms)),
+  ];
+  if (q.elim) ops.push(hincrBy("q:elim", q.id, 1));
+  await Promise.all(ops);
+}
+
+async function hgetallRaw(key: string): Promise<Record<string, string>> {
+  if (!statsConfigured()) return { ...(memHS[key] || {}) };
+  const res = await kv(["HGETALL", key]);
+  const out: Record<string, string> = {};
+  if (Array.isArray(res)) for (let i = 0; i < res.length; i += 2) out[String(res[i])] = String(res[i + 1]);
+  else if (res && typeof res === "object") for (const [k, v] of Object.entries(res as Record<string, unknown>)) out[k] = String(v);
+  return out;
+}
+
+export async function getQuestions(): Promise<QStat[]> {
+  const [meta, seen, correct, wrong, timeout, ms, elim] = await Promise.all([
+    hgetallRaw("q:meta"), getHash("q:seen"), getHash("q:correct"), getHash("q:wrong"), getHash("q:timeout"), getHash("q:ms"), getHash("q:elim"),
+  ]);
+  const out: QStat[] = [];
+  for (const id of Object.keys(meta)) {
+    let m: { t: string; d: number; v: string };
+    try { m = JSON.parse(meta[id]); } catch { continue; }
+    const s = seen[id] || 0;
+    const c = correct[id] || 0, w = wrong[id] || 0, to = timeout[id] || 0;
+    const answered = c + w + to;
+    out.push({ id, text: m.t, difficulty: m.d, variant: m.v, seen: s, correct: c, wrong: w, timeout: to, elim: elim[id] || 0,
+      correctPct: answered ? Math.round((c / answered) * 100) : 0, avgMs: answered ? Math.round((ms[id] || 0) / answered) : 0 });
+  }
+  return out;
+}
+
 // ── reads ────────────────────────────────────────────────────────────────────
+async function getHash(key: string): Promise<Record<string, number>> {
+  if (!statsConfigured()) return { ...(memH[key] || {}) };
+  return asObj(await kv(["HGETALL", key]));
+}
 function asObj(res: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (Array.isArray(res)) for (let i = 0; i < res.length; i += 2) out[String(res[i])] = Number(res[i + 1]) || 0;

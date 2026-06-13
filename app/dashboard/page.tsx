@@ -1,5 +1,5 @@
 import { listFeedback, kvConfigured, Feedback } from "@/lib/feedbackStore";
-import { getStats, getActive, getSeries } from "@/lib/statsStore";
+import { getStats, getActive, getSeries, getQuestions, QStat } from "@/lib/statsStore";
 import { aggregateFeedback, classify, computeInsights, healthScore, Insight } from "@/lib/insights";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +65,27 @@ function BarRow({ label, value, max, color = C.cyan }: { label: string; value: n
     </div>
   );
 }
+function QTable({ title, rows, qColor, qAnswered }: { title: string; rows: QStat[]; qColor: (p: number) => string; qAnswered: (q: QStat) => number }) {
+  return (
+    <div>
+      <div style={{ fontSize: 12, color: C.dim, marginBottom: 8 }}>{title}</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {rows.map((q) => (
+          <div key={q.id} style={{ background: C.card2, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 10px" }}>
+            <div style={{ fontSize: 12.5, color: C.text, lineHeight: 1.35, marginBottom: 5 }}>{q.text}</div>
+            <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 11, color: C.muted, flexWrap: "wrap" }}>
+              <span style={{ fontWeight: 800, color: qColor(q.correctPct) }}>● {q.correctPct}% correct</span>
+              <span>⏱ {(q.avgMs / 1000).toFixed(1)}s avg</span>
+              <span>☠️ {q.elim} elim</span>
+              <span>· {q.variant.toUpperCase()}</span>
+              <span style={{ marginLeft: "auto" }}>{qAnswered(q)} answers</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 const SEV: Record<Insight["severity"], { c: string; i: string }> = {
   good: { c: C.green, i: "✓" }, info: { c: C.cyan, i: "ℹ" }, warn: { c: C.amber, i: "!" }, crit: { c: C.red, i: "▲" },
 };
@@ -75,8 +96,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>Dashboard not configured</h1><p style={{ color: C.muted, marginTop: 10 }}>Set <code>DASHBOARD_KEY</code> in Vercel, then open <code>/dashboard?key=…</code>.</p></Gate>;
   if (key !== secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>🔒 Private</h1><p style={{ color: C.muted, marginTop: 10 }}>Append your access key: <code>/dashboard?key=…</code></p></Gate>;
 
-  const [stats, active, ssSeries, scSeries, items] = await Promise.all([
-    getStats(), getActive(), getSeries("games_started", 14), getSeries("games_completed", 14), listFeedback(),
+  const [stats, active, ssSeries, scSeries, items, questions] = await Promise.all([
+    getStats(), getActive(), getSeries("games_started", 14), getSeries("games_completed", 14), listFeedback(), getQuestions(),
   ]);
   const fb = aggregateFeedback(items);
   const insights = computeInsights(stats, fb);
@@ -103,6 +124,24 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   const emails = Array.from(new Set(items.filter((f) => f.emailConsent && f.email).map((f) => f.email))) as string[];
   const hColor = health.score == null ? C.dim : health.score >= 70 ? C.green : health.score >= 45 ? C.amber : C.red;
+
+  // Question quality — only questions with enough answers to be meaningful.
+  const qAnswered = (q: QStat) => q.correct + q.wrong + q.timeout;
+  const qRated = questions.filter((q) => qAnswered(q) >= 3).sort((a, b) => qAnswered(b) - qAnswered(a));
+  const hardest = [...qRated].sort((a, b) => a.correctPct - b.correctPct).slice(0, 8);
+  const easiest = [...qRated].sort((a, b) => b.correctPct - a.correctPct).slice(0, 8);
+  // <20% red (too hard), 40–70% green (ideal), >85% amber (too easy).
+  const qColor = (pct: number) => (pct < 20 ? C.red : pct > 85 ? C.amber : pct >= 40 && pct <= 70 ? C.green : C.muted);
+
+  // Audience — server-derived dimensions stored as `prefix:value` counters.
+  const group = (prefix: string): [string, number][] =>
+    Object.entries(stats).filter(([k]) => k.startsWith(prefix + ":")).map(([k, v]) => [k.slice(prefix.length + 1), v] as [string, number]).sort((a, b) => b[1] - a[1]);
+  const COUNTRY: Record<string, string> = { GB: "🇬🇧 UK", US: "🇺🇸 USA", IE: "🇮🇪 Ireland", IN: "🇮🇳 India", AU: "🇦🇺 Australia", CA: "🇨🇦 Canada", NG: "🇳🇬 Nigeria", DE: "🇩🇪 Germany", FR: "🇫🇷 France", ES: "🇪🇸 Spain", NL: "🇳🇱 Netherlands", ZA: "🇿🇦 S. Africa", ZZ: "Unknown" };
+  const countries = group("country").slice(0, 12);
+  const devices = group("device");
+  const browsers = group("browser");
+  const sources = group("src");
+  const audienceMax = (g: [string, number][]) => Math.max(1, ...g.map((x) => x[1]));
 
   return (
     <Gate>
@@ -248,8 +287,52 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </Panel>
       </div>
 
+      {/* Question quality */}
+      <H2>🎯 Question quality</H2>
+      <Panel>
+        <div style={{ fontSize: 12, color: C.muted, marginBottom: 12 }}>
+          {qRated.length
+            ? <>Each recurring question keyed by its text. <span style={{ color: C.red }}>● &lt;20% = too hard</span> · <span style={{ color: C.green }}>● 40–70% = ideal</span> · <span style={{ color: C.amber }}>● &gt;85% = too easy</span>. Showing questions answered ≥3 times.</>
+            : "Not enough question data yet — needs at least 3 answers per question. Keep playing."}
+        </div>
+        {qRated.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18 }}>
+            <QTable title="Hardest (lowest correct %)" rows={hardest} qColor={qColor} qAnswered={qAnswered} />
+            <QTable title="Easiest (highest correct %)" rows={easiest} qColor={qColor} qAnswered={qAnswered} />
+          </div>
+        )}
+      </Panel>
+
+      {/* Audience */}
+      <H2>🌍 Audience</H2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Top countries</div>
+          {countries.length ? countries.map(([cc, v]) => (
+            <BarRow key={cc} label={COUNTRY[cc] || cc} value={v} max={audienceMax(countries)} color={C.cyan} />
+          )) : <div style={{ color: C.dim, fontSize: 13 }}>No data yet.</div>}
+        </Panel>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Devices</div>
+          {devices.length ? devices.map(([d, v]) => (
+            <BarRow key={d} label={d} value={v} max={audienceMax(devices)} color={C.green} />
+          )) : <div style={{ color: C.dim, fontSize: 13 }}>No data yet.</div>}
+          <div style={{ fontSize: 12, color: C.dim, margin: "14px 0 10px" }}>Browsers</div>
+          {browsers.length ? browsers.map(([b, v]) => (
+            <BarRow key={b} label={b} value={v} max={audienceMax(browsers)} color={C.violet} />
+          )) : <div style={{ color: C.dim, fontSize: 13 }}>No data yet.</div>}
+        </Panel>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Traffic source</div>
+          {sources.length ? sources.map(([sName, v]) => (
+            <BarRow key={sName} label={sName} value={v} max={audienceMax(sources)} color={C.amber} />
+          )) : <div style={{ color: C.dim, fontSize: 13 }}>No data yet.</div>}
+          <div style={{ fontSize: 11, color: C.dim, marginTop: 12, lineHeight: 1.5 }}>Country &amp; device are read server-side from request headers on each visit — works on Vercel Hobby without the Analytics API. Vercel&apos;s own Web Analytics also runs (enable in the Vercel dashboard) for the full geo/UTM breakdown.</div>
+        </Panel>
+      </div>
+
       <p style={{ marginTop: 28, fontSize: 11, color: C.dim }}>
-        Phase 1 (live). Question-level quality, retention cohorts, Elo and LLM sentiment are designed in <code>docs/ANALYTICS.md</code> and need a question bank / event warehouse / accounts.
+        Phase 1 (live). Retention cohorts, Elo and LLM sentiment are designed in <code>docs/ANALYTICS.md</code> and need an event warehouse / accounts.
       </p>
     </Gate>
   );
