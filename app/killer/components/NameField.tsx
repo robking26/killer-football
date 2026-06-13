@@ -35,6 +35,8 @@ export default function NameField({ value, onChange, placeholder, maxLength = 20
     return (
       <input value={value} onChange={(e) => onChange(e.target.value.slice(0, maxLength))}
         placeholder={placeholder} maxLength={maxLength} autoFocus={autoFocus}
+        onFocus={(e) => { e.target.placeholder = ""; }}
+        onBlur={(e) => { e.target.placeholder = placeholder ?? ""; }}
         className="w-full rounded-xl px-4 py-3.5 font-body text-white text-sm"
         style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
     );
@@ -50,6 +52,8 @@ export default function NameField({ value, onChange, placeholder, maxLength = 20
           border: open ? "1px solid rgba(var(--accent-rgb),0.6)" : "1px solid var(--line)" }}>
         {value
           ? <span className="font-body text-white text-sm" style={{ wordBreak: "break-word" }}>{value}</span>
+          : open
+          ? null
           : <span className="font-body text-sm" style={{ color: "var(--text3)" }}>{placeholder}</span>}
         {open && <span className="answer-caret ml-0.5" />}
       </div>

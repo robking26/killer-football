@@ -178,6 +178,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
         {!fromLink && (
           <Field label="Room code">
             <input value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase().slice(0, 4))} maxLength={4} placeholder="XXXX"
+              onFocus={(e) => { e.target.placeholder = ""; }} onBlur={(e) => { e.target.placeholder = "XXXX"; }}
               className="w-full rounded-xl px-4 py-3.5 font-display font-black text-2xl text-center tracking-[0.4em] text-white uppercase"
               style={{ background: "var(--card-2)", border: "1px solid var(--line)" }} />
           </Field>

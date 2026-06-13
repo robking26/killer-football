@@ -276,8 +276,10 @@ export default function GameScreen() {
                     }}>
                     {store.inputValue
                       ? <span className="font-body text-white text-base">{store.inputValue}</span>
+                      : kbOpen
+                      ? null
                       : <span className="font-body text-base" style={{ color: "#4A5568" }}>Search player name…</span>}
-                    <span className="answer-caret ml-0.5" />
+                    {kbOpen && <span className="answer-caret ml-0.5" />}
                   </div>
                 </div>
               )}

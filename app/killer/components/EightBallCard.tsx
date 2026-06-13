@@ -113,6 +113,8 @@ export default function EightBallCard({ question, available, isMyTurn, usedPlaye
                   placeholder="Type player name…"
                   value={input}
                   onChange={(e) => handleInput(e.target.value)}
+                  onFocus={(e) => { e.target.placeholder = ""; }}
+                  onBlur={(e) => { e.target.placeholder = "Type player name…"; }}
                   autoFocus
                 />
                 <AnimatePresence>
