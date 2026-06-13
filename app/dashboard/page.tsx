@@ -2,6 +2,7 @@ import { listFeedback, kvConfigured, Feedback } from "@/lib/feedbackStore";
 import { getStats, getActive, getSeries, getQuestions, QStat } from "@/lib/statsStore";
 import { aggregateFeedback, classify, computeInsights, healthScore, Insight } from "@/lib/insights";
 import { dataReadiness, generatedIdeas, userIdeas, GeneratedIdea, UserIdea } from "@/lib/ideas";
+import { forecast, milestones, ladderAbove, virality, projReadiness, Forecast, Milestone } from "@/lib/projections";
 
 export const dynamic = "force-dynamic";
 
@@ -118,6 +119,70 @@ function UserIdeaRow({ idea }: { idea: UserIdea }) {
   );
 }
 
+function ForecastChart({ history, projection }: { history: number[]; projection: number[] }) {
+  const all = [...history, ...projection];
+  const max = Math.max(1, ...all);
+  const w = 280, h = 64, n = all.length;
+  const X = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * w);
+  const Y = (v: number) => h - (v / max) * (h - 4) - 2;
+  const histPts = history.map((v, i) => `${X(i)},${Y(v)}`).join(" ");
+  // Bridge from the last observed point into the projection so the dashed line connects.
+  const projStartIdx = history.length - 1;
+  const projPts = [history[history.length - 1], ...projection].map((v, k) => `${X(projStartIdx + k)},${Y(v)}`).join(" ");
+  const divX = X(history.length - 1);
+  return (
+    <svg width="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ display: "block", height: 64, marginTop: 4 }}>
+      <line x1={divX} y1={0} x2={divX} y2={h} stroke={C.line} strokeWidth={1} strokeDasharray="2 3" />
+      {history.length > 1 && <polyline points={histPts} fill="none" stroke={C.cyan} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />}
+      <polyline points={projPts} fill="none" stroke={C.violet} strokeWidth={1.8} strokeDasharray="4 3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ForecastCard({ f }: { f: Forecast }) {
+  const conf = f.r2 >= 0.6 ? { c: C.green, l: "high" } : f.r2 >= 0.3 ? { c: C.amber, l: "moderate" } : { c: C.dim, l: "low" };
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <div style={{ fontSize: 14, fontWeight: 800, color: C.text }}>{f.label}</div>
+        <Delta pct={f.trendPct} />
+      </div>
+      <div style={{ display: "flex", gap: 18, marginTop: 10 }}>
+        <div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: C.violet, lineHeight: 1 }}>{f.next7.toLocaleString()}</div>
+          <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.07em", marginTop: 3 }}>next 7 days</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: C.text, lineHeight: 1 }}>{f.next30.toLocaleString()}</div>
+          <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.07em", marginTop: 3 }}>next 30 days</div>
+        </div>
+      </div>
+      <ForecastChart history={f.history} projection={f.projection} />
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: C.dim, marginTop: 6 }}>
+        <span>~{f.perDay.toFixed(1)}/day projected</span>
+        <span style={{ color: conf.c }}>● {conf.l} confidence</span>
+      </div>
+    </div>
+  );
+}
+
+function MilestoneList({ rows }: { rows: Milestone[] }) {
+  if (!rows.length) return <div style={{ color: C.dim, fontSize: 13 }}>No further milestones to project.</div>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {rows.map((m) => (
+        <div key={m.target} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ width: 80, fontSize: 14, fontWeight: 800, color: C.text }}>{m.target.toLocaleString()}</div>
+          <div style={{ flex: 1, fontSize: 13, color: m.etaDays == null ? C.dim : C.muted }}>
+            {m.etaDays == null ? "trend flat — no ETA" : m.etaDays === 0 ? "today" : `in ~${m.etaDays} day${m.etaDays === 1 ? "" : "s"}`}
+          </div>
+          {m.date && <div style={{ fontSize: 12, color: C.dim }}>{m.date}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function QTable({ title, rows, qColor, qAnswered }: { title: string; rows: QStat[]; qColor: (p: number) => string; qAnswered: (q: QStat) => number }) {
   return (
     <div>
@@ -149,8 +214,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>Dashboard not configured</h1><p style={{ color: C.muted, marginTop: 10 }}>Set <code>DASHBOARD_KEY</code> in Vercel, then open <code>/dashboard?key=…</code>.</p></Gate>;
   if (key !== secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>🔒 Private</h1><p style={{ color: C.muted, marginTop: 10 }}>Append your access key: <code>/dashboard?key=…</code></p></Gate>;
 
-  const [stats, active, ssSeries, scSeries, items, questions] = await Promise.all([
+  const [stats, active, ssSeries, scSeries, items, questions, visit30, gs30, sv30] = await Promise.all([
     getStats(), getActive(), getSeries("games_started", 14), getSeries("games_completed", 14), listFeedback(), getQuestions(),
+    getSeries("visit", 30), getSeries("games_started", 30), getSeries("share_visit", 30),
   ]);
   const fb = aggregateFeedback(items);
   const insights = computeInsights(stats, fb);
@@ -205,10 +271,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   // Ship-next backlog: user wishes + analytics-generated hypotheses.
   const isIdeas = tab === "ideas";
+  const isForecast = tab === "forecast";
   const readiness = dataReadiness(stats, items.length);
   const genIdeas = generatedIdeas(stats, fb, questions);
   const usrIdeas = userIdeas(items);
   const tabHref = (t?: string) => `/dashboard?key=${encodeURIComponent(key as string)}${t ? `&tab=${t}` : ""}`;
+
+  // Projections: fit the daily trend and extrapolate forward.
+  const projReady = projReadiness(gs30);
+  const fVisits = forecast("Visits", visit30);
+  const fGames = forecast("Games started", gs30);
+  const fShareVisits = forecast("Share-driven visits", sv30);
+  const forecasts = [fVisits, fGames, fShareVisits];
+  const gamesMilestones = milestones(started, fGames.perDay, ladderAbove(started));
+  const visitTotal = n("visit");
+  const visitMilestones = milestones(visitTotal, fVisits.perDay, ladderAbove(visitTotal));
+  const viral = virality(stats);
 
   return (
     <Gate>
@@ -236,11 +314,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       {/* Tabs */}
       <div style={{ display: "flex", gap: 8, marginTop: 22, borderBottom: `1px solid ${C.line}` }}>
-        <Tab href={tabHref()} label="Overview" active={!isIdeas} />
+        <Tab href={tabHref()} label="Overview" active={!isIdeas && !isForecast} />
+        <Tab href={tabHref("forecast")} label="📈 Projections" active={isForecast} />
         <Tab href={tabHref("ideas")} label={`🚀 Ship next${genIdeas.length + usrIdeas.length ? ` · ${genIdeas.length + usrIdeas.length}` : ""}`} active={isIdeas} />
       </div>
 
-      {!isIdeas && <>
+      {!isIdeas && !isForecast && <>
       {/* KPI grid */}
       <H2>Key metrics</H2>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
@@ -428,6 +507,53 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div style={{ fontSize: 11, color: C.dim, marginTop: 12, lineHeight: 1.5 }}>Country &amp; device are read server-side from request headers on each visit — works on Vercel Hobby without the Analytics API. Vercel&apos;s own Web Analytics also runs (enable in the Vercel dashboard) for the full geo/UTM breakdown.</div>
         </Panel>
       </div>
+      </>}
+
+      {isForecast && <>
+        <H2>📈 Trend forecasts</H2>
+        {!projReady.ready ? (
+          <Panel>
+            <div style={{ fontSize: 14, color: C.text, marginBottom: 4 }}>Not enough history to project yet.</div>
+            <div style={{ fontSize: 13, color: C.muted }}>Forecasts need at least {projReady.need} days with activity to fit a reliable trend — currently {projReady.activeDays}. Keep the game live and check back.</div>
+          </Panel>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 14 }}>
+            {forecasts.map((f) => <ForecastCard key={f.label} f={f} />)}
+          </div>
+        )}
+
+        {projReady.ready && <>
+          <H2>🎯 Milestone ETAs (at current run-rate)</H2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+            <Panel>
+              <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Total games started ({started.toLocaleString()} so far)</div>
+              <MilestoneList rows={gamesMilestones} />
+            </Panel>
+            <Panel>
+              <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Total visits ({visitTotal.toLocaleString()} so far)</div>
+              <MilestoneList rows={visitMilestones} />
+            </Panel>
+          </div>
+
+          <H2>🦠 Virality model</H2>
+          <Panel>
+            <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "baseline" }}>
+              <div>
+                <div style={{ fontSize: 40, fontWeight: 900, color: viral.kFactor >= 1 ? C.green : viral.kFactor >= 0.3 ? C.amber : C.red, lineHeight: 1 }}>{viral.kFactor.toFixed(2)}</div>
+                <div style={{ fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em", marginTop: 4 }}>K-factor</div>
+              </div>
+              <div style={{ flex: 1, minWidth: 220, fontSize: 13.5, color: C.muted, lineHeight: 1.55 }}>
+                Each completed share brings in <b style={{ color: C.text }}>{viral.kFactor.toFixed(2)}</b> new visits.
+                {viral.status === "viral" && <span style={{ color: C.green }}> Above 1.0 — growth is self-sustaining.</span>}
+                {viral.status === "growing" && <span style={{ color: C.amber }}> Below 1.0 — shares help, but paid/organic acquisition still does the heavy lifting.</span>}
+                {viral.status === "weak" && <span style={{ color: C.red }}> Low — shares aren&apos;t converting to visits. Strengthen the share moment and landing.</span>}
+                {viral.status === "none" && <span> No shares yet to model from.</span>}
+                <br />Players share <b style={{ color: C.text }}>{viral.sharesPerGame.toFixed(2)}</b> times per completed game.
+              </div>
+            </div>
+            <div style={{ fontSize: 11, color: C.dim, marginTop: 12, lineHeight: 1.5 }}>K-factor uses completed shares where available, else clicks. Linear trend fits — treat as directional, not exact; confidence (R²) is shown per metric above.</div>
+          </Panel>
+        </>}
       </>}
 
       {isIdeas && <>
