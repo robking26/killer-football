@@ -23,12 +23,49 @@ function deviceId(): string {
 }
 
 // Counts a unique active user for the day/week/month. Referrer lets the server
-// classify traffic source (social / search / referral / direct).
+// classify traffic source; the `s` param (set on shared links) lets it credit
+// traffic that arrived from a share.
 export function trackVisit(): void {
   if (typeof window === "undefined") return;
-  let ref = "";
+  let ref = "", s = "";
   try { ref = document.referrer || ""; } catch { /* ignore */ }
-  post({ fields: ["visit"], uid: deviceId(), ref });
+  try { s = new URLSearchParams(window.location.search).get("s") || ""; } catch { /* ignore */ }
+  post({ fields: ["visit"], uid: deviceId(), ref, s });
+}
+
+// Tags a shared URL so the landing visit can be credited to a share (and to
+// which surface: home page, lobby invite, …).
+function appendShareTag(url: string, tag: string): string {
+  try { const u = new URL(url); u.searchParams.set("s", tag); return u.toString(); }
+  catch { return url + (url.includes("?") ? "&" : "?") + "s=" + tag; }
+}
+
+// Opens the native share sheet when available so we can detect a *completed*
+// share (the promise resolves only when the OS confirms it went through),
+// falling back to WhatsApp otherwise. Always records the click; records a
+// completion only when confirmed. `tag` identifies the share surface.
+export async function shareLink(opts: { url: string; text: string; title?: string; tag: string }): Promise<void> {
+  if (typeof window === "undefined") return;
+  const tagged = appendShareTag(opts.url, opts.tag);
+  const message = `${opts.text} ${tagged}`;
+  track(["share_clicked", `share_src:${opts.tag}`]);
+  const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void> };
+  if (nav.share) {
+    try {
+      await nav.share({ title: opts.title, text: opts.text, url: tagged });
+      track(["share_completed", `share_done:${opts.tag}`]);
+    } catch { /* user cancelled or share dismissed — counts as a click only */ }
+    return;
+  }
+  // Desktop / no Web Share API: WhatsApp. Completion isn't observable here.
+  window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank");
+}
+
+// Records a WhatsApp-only share (e.g. a branded WhatsApp button) and returns
+// the tagged URL to share. Completion can't be observed via wa.me.
+export function trackShareTag(tag: string, url: string): string {
+  if (typeof window !== "undefined") track(["share_clicked", `share_src:${tag}`]);
+  return appendShareTag(url, tag);
 }
 
 // Stable id for a procedurally-generated question, derived from its text. The

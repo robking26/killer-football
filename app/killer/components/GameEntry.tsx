@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
 import { useKillerStore } from "@/lib/killerStore";
 import { setVariant, GameVariant } from "@/lib/gameVariant";
-import { track } from "@/lib/track";
+import { shareLink } from "@/lib/track";
 import ExampleQuestions from "./ExampleQuestions";
 
 export default function GameEntry({ initialVariant }: { initialVariant: GameVariant }) {
@@ -42,9 +42,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
     const origin = window.location.origin;
     const url = isWC ? `${origin}/worldcup` : `${origin}/`;
     const game = isWC ? "World Cup Killer" : "Prem Killer";
-    const text = `Can you survive ${game}? Last one standing wins. Play now: ${url}`;
-    track(["share_clicked"]);
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    shareLink({ url, tag: "home", title: game, text: `Can you survive ${game}? Last one standing wins. Play now:` });
   }, [isWC]);
 
   return (

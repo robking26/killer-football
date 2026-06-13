@@ -12,6 +12,7 @@ import NameField from "./NameField";
 import DifficultyPicker from "./DifficultyPicker";
 import { Difficulty } from "@/lib/difficulty";
 import { GameVariant } from "@/lib/gameVariant";
+import { trackShareTag } from "@/lib/track";
 
 interface Props {
   onGameStart: () => void;
@@ -236,7 +237,8 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
           <button className="btn-press flex items-center justify-center w-12 h-12 rounded-2xl flex-shrink-0" style={{ background: "#25D366" }}
             onClick={() => {
               const game = isWC ? "World Cup Killer" : "Prem Killer";
-              const msg = `⚽🏆 Join my *${game}* room!\n\nTap to join: ${shareUrl()}\n\n(or enter room code *${store.roomCode}*)`;
+              const link = trackShareTag("inv", shareUrl());
+              const msg = `⚽🏆 Join my *${game}* room!\n\nTap to join: ${link}\n\n(or enter room code *${store.roomCode}*)`;
               window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
             }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="white">

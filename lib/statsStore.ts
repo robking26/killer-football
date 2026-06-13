@@ -10,7 +10,7 @@ const REST_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_RE
 const DAILY = new Set([
   "visit", "games_started", "games_completed",
   "answers_correct", "answers_wrong", "answers_timeout",
-  "killer_taken", "killer_won", "share_clicked",
+  "killer_taken", "killer_won", "share_clicked", "share_completed", "share_visit",
 ]);
 
 export function statsConfigured(): boolean { return !!(REST_URL && REST_TOKEN); }

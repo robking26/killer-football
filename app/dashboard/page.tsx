@@ -196,6 +196,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sources = group("src");
   const audienceMax = (g: [string, number][]) => Math.max(1, ...g.map((x) => x[1]));
 
+  // Share funnel: clicks → completed shares → visits that arrived from a share.
+  const shareClicks = n("share_clicked");
+  const shareDone = n("share_completed");
+  const shareVisits = n("share_visit");
+  const shareCompletePct = shareClicks ? Math.round((shareDone / shareClicks) * 100) : 0;
+  const shareSurfaces = group("share_in"); // which surface drove landing visits
+
   // Ship-next backlog: user wishes + analytics-generated hypotheses.
   const isIdeas = tab === "ideas";
   const readiness = dataReadiness(stats, items.length);
@@ -248,7 +255,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Kpi label="Accuracy" value={`${accuracyPct}%`} accent={C.amber} />
         <Kpi label="☠️ Killer taken" value={String(n("killer_taken"))} accent={C.red} />
         <Kpi label="⚔️ Killer won" value={String(n("killer_won"))} accent={C.amber} />
-        <Kpi label="Share clicks" value={String(n("share_clicked"))} accent={C.violet} />
+        <Kpi label="Share clicks" value={String(shareClicks)} accent={C.violet} />
+        <Kpi label="Shares completed" value={shareDone ? `${shareDone} (${shareCompletePct}%)` : "0"} accent={C.violet} />
+        <Kpi label="Visits from shares" value={String(shareVisits)} accent={C.cyan} />
         <Kpi label="Feedback" value={String(fb.total)} />
         <Kpi label="Positive sentiment" value={`${fb.positivePct}%`} accent={C.green} />
       </div>
@@ -369,6 +378,28 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
         )}
       </Panel>
+
+      {/* Share & virality */}
+      <H2>🔗 Share &amp; virality</H2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 12 }}>Share funnel</div>
+          <BarRow label="Clicks" value={shareClicks} max={Math.max(1, shareClicks)} color={C.violet} />
+          <BarRow label="Completed" value={shareDone} max={Math.max(1, shareClicks)} color={C.green} />
+          <BarRow label="Visits in" value={shareVisits} max={Math.max(1, shareClicks, shareVisits)} color={C.cyan} />
+          <div style={{ display: "flex", gap: 18, marginTop: 10, fontSize: 12.5, color: C.muted, flexWrap: "wrap" }}>
+            <span>Completion rate: <b style={{ color: C.text }}>{shareCompletePct}%</b></span>
+            <span>Visits per completed share: <b style={{ color: C.text }}>{shareDone ? (shareVisits / shareDone).toFixed(1) : "—"}</b></span>
+          </div>
+          <div style={{ fontSize: 11, color: C.dim, marginTop: 10, lineHeight: 1.5 }}>Completed shares are only observable when the native share sheet confirms it (mobile). Desktop WhatsApp shares count as clicks. &ldquo;Visits in&rdquo; counts landings on a tagged share link.</div>
+        </Panel>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Shares by surface (visits driven)</div>
+          {shareSurfaces.length ? shareSurfaces.map(([s, v]) => (
+            <BarRow key={s} label={s === "home" ? "Home page" : s === "inv" ? "Lobby invite" : s} value={v} max={audienceMax(shareSurfaces)} color={C.violet} />
+          )) : <div style={{ color: C.dim, fontSize: 13 }}>No share-driven visits yet.</div>}
+        </Panel>
+      </div>
 
       {/* Audience */}
       <H2>🌍 Audience</H2>

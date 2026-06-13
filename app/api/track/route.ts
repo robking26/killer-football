@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { record, recordQuestion, QEvent } from "@/lib/statsStore";
 
 // Only known counter fields may be incremented (this endpoint is public).
-const OK = /^(visit|games_started|games_completed|answers_correct|answers_wrong|answers_timeout|killer_taken|killer_won|share_clicked|elim_round:(1[0-5]|[1-9])|mode:(local|bots|network)|variant:(pl|wc)|diff:(rookie|decent|brutal))$/;
+const OK = /^(visit|games_started|games_completed|answers_correct|answers_wrong|answers_timeout|killer_taken|killer_won|share_clicked|share_completed|share_src:[a-z]{1,8}|share_done:[a-z]{1,8}|elim_round:(1[0-5]|[1-9])|mode:(local|bots|network)|variant:(pl|wc)|diff:(rookie|decent|brutal))$/;
 
 function device(ua: string): string {
   if (/ipad|tablet/i.test(ua)) return "tablet";
@@ -59,8 +59,12 @@ export async function POST(req: NextRequest) {
       const ua = req.headers.get("user-agent") || "";
       const cc = (req.headers.get("x-vercel-ip-country") || "ZZ").toUpperCase();
       extra.push(`device:${device(ua)}`, `browser:${browser(ua)}`,
-        `country:${/^[A-Z]{2}$/.test(cc) ? cc : "ZZ"}`,
-        `src:${source(typeof body.ref === "string" ? body.ref : "")}`);
+        `country:${/^[A-Z]{2}$/.test(cc) ? cc : "ZZ"}`);
+      // A shared link carries `?s=<surface>` — credit the visit to the share
+      // (and to which surface) rather than the referrer-based source.
+      const sTag = typeof body.s === "string" && /^[a-z]{1,8}$/.test(body.s) ? body.s : "";
+      if (sTag) extra.push("share_visit", "src:share", `share_in:${sTag}`);
+      else extra.push(`src:${source(typeof body.ref === "string" ? body.ref : "")}`);
     }
 
     if (fields.length) await record([...fields, ...extra], uid);
