@@ -1,6 +1,7 @@
 import { listFeedback, kvConfigured, Feedback } from "@/lib/feedbackStore";
 import { getStats, getActive, getSeries, getQuestions, QStat } from "@/lib/statsStore";
 import { aggregateFeedback, classify, computeInsights, healthScore, Insight } from "@/lib/insights";
+import { dataReadiness, generatedIdeas, userIdeas, GeneratedIdea, UserIdea } from "@/lib/ideas";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,58 @@ function BarRow({ label, value, max, color = C.cyan }: { label: string; value: n
     </div>
   );
 }
+function Tab({ href, label, active }: { href: string; label: string; active: boolean }) {
+  return (
+    <a href={href} style={{ textDecoration: "none", padding: "10px 14px", fontSize: 14, fontWeight: 800,
+      color: active ? C.text : C.muted, borderBottom: `2px solid ${active ? C.cyan : "transparent"}`, marginBottom: -1 }}>{label}</a>
+  );
+}
+
+const IE_COL = { 3: C.green, 2: C.amber, 1: C.dim } as const;
+function Pill({ label, level, lowGood }: { label: string; level: 1 | 2 | 3; lowGood?: boolean }) {
+  const col = lowGood ? IE_COL[(4 - level) as 1 | 2 | 3] : IE_COL[level];
+  const word = level === 3 ? "High" : level === 2 ? "Med" : "Low";
+  return <span style={{ fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.04em", color: col, border: `1px solid ${col}`, borderRadius: 6, padding: "2px 7px" }}>{label} {word}</span>;
+}
+
+function IdeaCard({ idea }: { idea: GeneratedIdea }) {
+  const Field = ({ k, v, c }: { k: string; v: string; c: string }) => (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: c }}>{k}</div>
+      <div style={{ fontSize: 13, color: C.text, lineHeight: 1.45, marginTop: 2 }}>{v}</div>
+    </div>
+  );
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
+        <div style={{ fontSize: 15, fontWeight: 800, color: C.text, lineHeight: 1.3 }}>{idea.title}</div>
+      </div>
+      <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+        <Pill label="Impact" level={idea.impact} />
+        <Pill label="Effort" level={idea.effort} lowGood />
+        <span style={{ fontSize: 10, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.04em", color: C.muted, border: `1px solid ${C.line}`, borderRadius: 6, padding: "2px 7px" }}>{idea.confidence}% conf</span>
+      </div>
+      <Field k="Signal" v={idea.signal} c={C.cyan} />
+      <Field k="Hypothesis" v={idea.hypothesis} c={C.violet} />
+      <Field k="Experiment (A/B)" v={idea.experiment} c={C.amber} />
+      <Field k="Success metric" v={idea.metric} c={C.green} />
+    </div>
+  );
+}
+
+function UserIdeaRow({ idea }: { idea: UserIdea }) {
+  return (
+    <div style={{ background: C.card2, border: `1px solid ${C.line}`, borderRadius: 12, padding: 12 }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 10, fontWeight: 800, color: C.violet, textTransform: "uppercase", letterSpacing: "0.05em" }}>💡 {idea.category}</span>
+        <span style={{ fontSize: 11, color: C.dim, marginLeft: "auto" }}>{new Date(idea.ts).toLocaleDateString()}</span>
+      </div>
+      <div style={{ fontSize: 14, color: C.text, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{idea.text}</div>
+      {(idea.name || idea.email) && <div style={{ fontSize: 12, color: C.muted, marginTop: 6 }}>👤 {idea.name || idea.email}</div>}
+    </div>
+  );
+}
+
 function QTable({ title, rows, qColor, qAnswered }: { title: string; rows: QStat[]; qColor: (p: number) => string; qAnswered: (q: QStat) => number }) {
   return (
     <div>
@@ -90,8 +143,8 @@ const SEV: Record<Insight["severity"], { c: string; i: string }> = {
   good: { c: C.green, i: "✓" }, info: { c: C.cyan, i: "ℹ" }, warn: { c: C.amber, i: "!" }, crit: { c: C.red, i: "▲" },
 };
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ key?: string }> }) {
-  const { key } = await searchParams;
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ key?: string; tab?: string }> }) {
+  const { key, tab } = await searchParams;
   const secret = process.env.DASHBOARD_KEY;
   if (!secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>Dashboard not configured</h1><p style={{ color: C.muted, marginTop: 10 }}>Set <code>DASHBOARD_KEY</code> in Vercel, then open <code>/dashboard?key=…</code>.</p></Gate>;
   if (key !== secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>🔒 Private</h1><p style={{ color: C.muted, marginTop: 10 }}>Append your access key: <code>/dashboard?key=…</code></p></Gate>;
@@ -143,6 +196,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const sources = group("src");
   const audienceMax = (g: [string, number][]) => Math.max(1, ...g.map((x) => x[1]));
 
+  // Ship-next backlog: user wishes + analytics-generated hypotheses.
+  const isIdeas = tab === "ideas";
+  const readiness = dataReadiness(stats, items.length);
+  const genIdeas = generatedIdeas(stats, fb, questions);
+  const usrIdeas = userIdeas(items);
+  const tabHref = (t?: string) => `/dashboard?key=${encodeURIComponent(key as string)}${t ? `&tab=${t}` : ""}`;
+
   return (
     <Gate>
       {/* Header + health score */}
@@ -167,12 +227,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
+      {/* Tabs */}
+      <div style={{ display: "flex", gap: 8, marginTop: 22, borderBottom: `1px solid ${C.line}` }}>
+        <Tab href={tabHref()} label="Overview" active={!isIdeas} />
+        <Tab href={tabHref("ideas")} label={`🚀 Ship next${genIdeas.length + usrIdeas.length ? ` · ${genIdeas.length + usrIdeas.length}` : ""}`} active={isIdeas} />
+      </div>
+
+      {!isIdeas && <>
       {/* KPI grid */}
       <H2>Key metrics</H2>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
-        <Kpi label="DAU" value={String(active.dau)} delta={delta(active.dau, active.dauPrev)} accent={C.cyan} />
-        <Kpi label="WAU" value={String(active.wau)} />
-        <Kpi label="MAU" value={String(active.mau)} />
+        <Kpi label="Daily active users" value={String(active.dau)} delta={delta(active.dau, active.dauPrev)} accent={C.cyan} />
+        <Kpi label="Weekly active users" value={String(active.wau)} />
+        <Kpi label="Monthly active users" value={String(active.mau)} />
         <Kpi label="Games started" value={String(started)} delta={delta(sum(ssV.slice(-7)), sum(ssV.slice(0, 7)))} series={ssV} accent={C.cyan} />
         <Kpi label="Completed" value={String(completed)} delta={delta(sum(scV.slice(-7)), sum(scV.slice(0, 7)))} series={scV} accent={C.green} />
         <Kpi label="Completion" value={`${completionPct}%`} accent={completionPct >= 45 ? C.green : C.amber} />
@@ -330,6 +397,45 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div style={{ fontSize: 11, color: C.dim, marginTop: 12, lineHeight: 1.5 }}>Country &amp; device are read server-side from request headers on each visit — works on Vercel Hobby without the Analytics API. Vercel&apos;s own Web Analytics also runs (enable in the Vercel dashboard) for the full geo/UTM breakdown.</div>
         </Panel>
       </div>
+      </>}
+
+      {isIdeas && <>
+        <H2>🧪 Generated hypotheses (from the analytics)</H2>
+        {!readiness.ready ? (
+          <Panel>
+            <div style={{ fontSize: 14, color: C.text, marginBottom: 4 }}>Gathering data before generating ideas.</div>
+            <div style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>To keep the product cycle honest, the engine waits for a meaningful sample before proposing experiments — no chasing noise.</div>
+            <div style={{ display: "flex", height: 8, borderRadius: 5, overflow: "hidden", background: C.card2, marginBottom: 14 }}>
+              <div style={{ width: `${readiness.pct}%`, background: C.cyan }} />
+            </div>
+            {readiness.checks.map((c) => (
+              <div key={c.label} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: C.muted, marginBottom: 6 }}>
+                <span style={{ color: c.ok ? C.green : C.dim }}>{c.ok ? "✓" : "○"}</span>
+                <span style={{ flex: 1 }}>{c.label}</span>
+                <span style={{ color: c.ok ? C.green : C.text }}>{c.have} / {c.need}</span>
+              </div>
+            ))}
+          </Panel>
+        ) : genIdeas.length ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(330px, 1fr))", gap: 14 }}>
+            {genIdeas.map((idea) => <IdeaCard key={idea.id} idea={idea} />)}
+          </div>
+        ) : (
+          <Panel><div style={{ fontSize: 13, color: C.muted }}>No experiments to suggest right now — the core metrics are in healthy ranges. New ideas appear automatically as the numbers shift.</div></Panel>
+        )}
+
+        <H2>💬 From your players (comments &amp; requests)</H2>
+        {usrIdeas.length ? (
+          <Panel>
+            <div style={{ fontSize: 12, color: C.dim, marginBottom: 12 }}>Feature requests and suggestions mined from the feedback form. Validate these against the hypotheses above before committing build time.</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {usrIdeas.map((idea) => <UserIdeaRow key={idea.id} idea={idea} />)}
+            </div>
+          </Panel>
+        ) : (
+          <Panel><div style={{ fontSize: 13, color: C.muted }}>No suggestions in the comments yet. Requests and feature ideas players leave on the feedback form will surface here.</div></Panel>
+        )}
+      </>}
 
       <p style={{ marginTop: 28, fontSize: 11, color: C.dim }}>
         Phase 1 (live). Retention cohorts, Elo and LLM sentiment are designed in <code>docs/ANALYTICS.md</code> and need an event warehouse / accounts.
