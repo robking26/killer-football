@@ -1,5 +1,5 @@
 import { listFeedback, kvConfigured, Feedback } from "@/lib/feedbackStore";
-import { getStats, getActive, getSeries, getQuestions, QStat } from "@/lib/statsStore";
+import { getStats, getActive, getSeries, getQuestions, getRetention, QStat } from "@/lib/statsStore";
 import { aggregateFeedback, classify, computeInsights, healthScore, Insight } from "@/lib/insights";
 import { dataReadiness, generatedIdeas, userIdeas, GeneratedIdea, UserIdea } from "@/lib/ideas";
 import { forecast, milestones, ladderAbove, virality, projReadiness, Forecast, Milestone } from "@/lib/projections";
@@ -215,9 +215,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>Dashboard not configured</h1><p style={{ color: C.muted, marginTop: 10 }}>Set <code>DASHBOARD_KEY</code> in Vercel, then open <code>/dashboard?key=…</code>.</p></Gate>;
   if (key !== secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>🔒 Private</h1><p style={{ color: C.muted, marginTop: 10 }}>Append your access key: <code>/dashboard?key=…</code></p></Gate>;
 
-  const [stats, active, ssSeries, scSeries, items, questions, visit30, gs30, sv30] = await Promise.all([
+  const [stats, active, ssSeries, scSeries, items, questions, visit30, gs30, sv30, retention] = await Promise.all([
     getStats(), getActive(), getSeries("games_started", 14), getSeries("games_completed", 14), listFeedback(), getQuestions(),
-    getSeries("visit", 30), getSeries("games_started", 30), getSeries("share_visit", 30),
+    getSeries("visit", 30), getSeries("games_started", 30), getSeries("share_visit", 30), getRetention(),
   ]);
   const fb = aggregateFeedback(items);
   const insights = computeInsights(stats, fb);
@@ -394,6 +394,38 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>Tall red bars are difficulty bottlenecks. Avg elimination round: <b style={{ color: C.text }}>{avgRound}</b>.</div>
           </Panel>
         </div>
+      </div>
+
+      {/* Retention & return visits */}
+      <H2>🔁 Retention &amp; return visits</H2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+        <Panel>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div><div style={{ fontSize: 26, fontWeight: 900, color: C.cyan, lineHeight: 1 }}>{retention.newToday}</div><div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>New today</div></div>
+            <div><div style={{ fontSize: 26, fontWeight: 900, color: C.green, lineHeight: 1 }}>{retention.returningToday}</div><div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>Returning today</div></div>
+            <div><div style={{ fontSize: 26, fontWeight: 900, color: C.text, lineHeight: 1 }}>{retention.totalUsers}</div><div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>Total users (ever)</div></div>
+            <div><div style={{ fontSize: 26, fontWeight: 900, color: retention.returnRate >= 25 ? C.green : C.amber, lineHeight: 1 }}>{retention.returnRate}%</div><div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>Return rate ({retention.returnedUsers} came back)</div></div>
+          </div>
+          <div style={{ fontSize: 11, color: C.dim, marginTop: 12, lineHeight: 1.5 }}>Return rate = share of all-time devices that came back on a later day. New vs returning splits today&apos;s active users by whether they&apos;ve visited before.</div>
+        </Panel>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Daily cohorts — % back on day 1 / day 7</div>
+          {retention.cohorts.length ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", fontSize: 10, color: C.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                <span style={{ flex: 1 }}>Joined</span><span style={{ width: 54, textAlign: "right" }}>Size</span><span style={{ width: 54, textAlign: "right" }}>D1</span><span style={{ width: 54, textAlign: "right" }}>D7</span>
+              </div>
+              {retention.cohorts.map((c) => (
+                <div key={c.date} style={{ display: "flex", alignItems: "center", fontSize: 13, color: C.text }}>
+                  <span style={{ flex: 1, color: C.muted }}>{c.date.slice(5)}</span>
+                  <span style={{ width: 54, textAlign: "right" }}>{c.size}</span>
+                  <span style={{ width: 54, textAlign: "right", color: c.d1 >= 30 ? C.green : c.d1 > 0 ? C.amber : C.dim }}>{c.d1}%</span>
+                  <span style={{ width: 54, textAlign: "right", color: c.d7 == null ? C.dim : c.d7 >= 20 ? C.green : C.amber }}>{c.d7 == null ? "—" : `${c.d7}%`}</span>
+                </div>
+              ))}
+            </div>
+          ) : <div style={{ color: C.dim, fontSize: 13 }}>No cohorts yet — a cohort appears the day after its first users visit. Check back tomorrow.</div>}
+        </Panel>
       </div>
 
       {/* Feedback & sentiment */}

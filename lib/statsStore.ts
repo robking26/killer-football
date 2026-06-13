@@ -47,6 +47,24 @@ function hset(key: string, field: string, val: string) {
   if (!statsConfigured()) { (memHS[key] ??= {})[field] = val; return Promise.resolve(); }
   return kv(["HSET", key, field, val]);
 }
+// SADD that reports whether the member was newly added (1 = new).
+async function saddNew(key: string, member: string): Promise<boolean> {
+  if (!statsConfigured()) {
+    const set = (memS[key] ??= new Set());
+    if (set.has(member)) return false;
+    set.add(member); return true;
+  }
+  return Number(await kv(["SADD", key, member])) === 1;
+}
+// Size of the intersection of two sets (for cohort retention).
+async function sinterCard(a: string, b: string): Promise<number> {
+  if (!statsConfigured()) {
+    const sa = memS[a], sb = memS[b];
+    if (!sa || !sb) return 0;
+    let c = 0; for (const m of sa) if (sb.has(m)) c++; return c;
+  }
+  return Number(await kv(["SINTERCARD", 2, a, b])) || 0;
+}
 
 export function dayKey(d = new Date()): string { return d.toISOString().slice(0, 10); }
 export function monthKey(d = new Date()): string { return d.toISOString().slice(0, 7); }
@@ -59,6 +77,8 @@ export function weekKey(d = new Date()): string {
 }
 
 // ── ingest ───────────────────────────────────────────────────────────────────
+const RETAIN_TTL = 60 * 60 * 24 * 45; // keep daily-active sets ~45d for retention
+
 export async function record(fields: string[], uid?: string): Promise<void> {
   const today = dayKey();
   const ops: Promise<unknown>[] = [];
@@ -67,9 +87,20 @@ export async function record(fields: string[], uid?: string): Promise<void> {
     if (DAILY.has(f)) ops.push(hincr(`daily:${f}`, today));
   }
   if (uid && fields.includes("visit")) {
-    ops.push(sadd(`dau:${today}`, uid, 60 * 60 * 24 * 3));
+    // Daily-active set doubles as the retention cohort source, so keep it ~45d.
+    ops.push(sadd(`dau:${today}`, uid, RETAIN_TTL));
     ops.push(sadd(`wau:${weekKey()}`, uid, 60 * 60 * 24 * 14));
     ops.push(sadd(`mau:${monthKey()}`, uid, 60 * 60 * 24 * 45));
+    // Retention bookkeeping: global users set tells us new vs returning;
+    // first/last seen + per-day "new" cohort sets power the cohort table.
+    ops.push(hset("user:last", uid, today));
+    const isNew = await saddNew("users", uid);
+    if (isNew) {
+      ops.push(hset("user:first", uid, today));
+      ops.push(sadd(`new:${today}`, uid, RETAIN_TTL));
+      ops.push(hincr("stats", "new_users"));
+      ops.push(hincr("daily:new_users", today));
+    }
   }
   await Promise.all(ops);
 }
@@ -156,4 +187,51 @@ export async function getActive(): Promise<{ dau: number; dauPrev: number; wau: 
     scard(`wau:${weekKey()}`), scard(`mau:${monthKey()}`),
   ]);
   return { dau, dauPrev, wau, mau };
+}
+
+// ── retention & return visits ──────────────────────────────────────────────────
+export interface Cohort { date: string; size: number; d1: number; d7: number | null }
+export interface Retention {
+  totalUsers: number;        // all unique devices ever seen
+  newToday: number;
+  returningToday: number;    // active today but first seen before today
+  returnedUsers: number;     // users who came back on a later day at least once
+  returnRate: number;        // returnedUsers / totalUsers, %
+  cohorts: Cohort[];         // last ~7 daily cohorts, newest first
+}
+
+function shift(date: string, days: number): string {
+  const d = new Date(date + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + days);
+  return dayKey(d);
+}
+
+export async function getRetention(): Promise<Retention> {
+  const today = dayKey();
+  const [totalUsers, dauToday, newToday, first, last] = await Promise.all([
+    scard("users"), scard(`dau:${today}`), scard(`new:${today}`),
+    hgetallRaw("user:first"), hgetallRaw("user:last"),
+  ]);
+  const returningToday = Math.max(0, dauToday - newToday);
+
+  // Returned-at-all: a device whose last-seen day is after its first-seen day.
+  let returnedUsers = 0;
+  for (const id of Object.keys(first)) if (last[id] && last[id] > first[id]) returnedUsers++;
+  const returnRate = totalUsers ? Math.round((returnedUsers / totalUsers) * 100) : 0;
+
+  // Daily cohorts: of the users first seen on day D, how many were active again
+  // on D+1 (and D+7, once that day has passed)?
+  const cohorts: Cohort[] = [];
+  for (let i = 1; i <= 7; i++) {
+    const d = shift(today, -i);
+    const size = await scard(`new:${d}`);
+    if (!size) continue;
+    const d1 = await sinterCard(`new:${d}`, `dau:${shift(d, 1)}`);
+    const d7 = shift(d, 7) <= today ? await sinterCard(`new:${d}`, `dau:${shift(d, 7)}`) : null;
+    cohorts.push({
+      date: d, size,
+      d1: Math.round((d1 / size) * 100),
+      d7: d7 === null ? null : Math.round((d7 / size) * 100),
+    });
+  }
+  return { totalUsers, newToday, returningToday, returnedUsers, returnRate, cohorts };
 }
