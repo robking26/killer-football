@@ -296,18 +296,25 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <h1 style={{ fontWeight: 900, fontSize: 26, letterSpacing: "-0.02em" }}>⚽ Football Killer · Analytics</h1>
           <span style={{ fontSize: 12, color: kvConfigured() ? C.green : C.amber }}>{kvConfigured() ? "● live data" : "● in-memory (set up KV to persist)"}</span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 16, background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: "12px 18px" }}>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 34, fontWeight: 900, color: hColor, lineHeight: 1 }}>{health.score ?? "—"}</div>
-            <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em", marginTop: 2 }}>Health</div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {health.factors.map((f) => (
-              <div key={f.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: C.muted }}>
-                <span style={{ width: 96 }}>{f.label}</span>
-                <div style={{ width: 70, height: 5, background: C.card2, borderRadius: 3, overflow: "hidden" }}><div style={{ height: "100%", width: `${f.value}%`, background: hColor }} /></div>
-              </div>
-            ))}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <a href={tabHref(isForecast ? "forecast" : isIdeas ? "ideas" : undefined)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, textDecoration: "none", background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px", color: C.text, fontSize: 13, fontWeight: 700 }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={C.cyan} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>
+            Refresh
+          </a>
+          <div style={{ display: "flex", alignItems: "center", gap: 16, background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: "12px 18px" }}>
+            <div style={{ textAlign: "center" }}>
+              <div style={{ fontSize: 34, fontWeight: 900, color: hColor, lineHeight: 1 }}>{health.score ?? "—"}</div>
+              <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em", marginTop: 2 }}>Health</div>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              {health.factors.map((f) => (
+                <div key={f.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: C.muted }}>
+                  <span style={{ width: 96 }}>{f.label}</span>
+                  <div style={{ width: 70, height: 5, background: C.card2, borderRadius: 3, overflow: "hidden" }}><div style={{ height: "100%", width: `${f.value}%`, background: hColor }} /></div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
