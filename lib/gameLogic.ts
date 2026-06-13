@@ -6,6 +6,7 @@ import { generateQuestion, generateEightBall, validateAnswer, matchAnswer, getSa
 import { generateWorldCupQuestion } from "./worldCupQuestions";
 import { getVariant, setVariant, GameVariant } from "./gameVariant";
 import { Difficulty, effectiveRound } from "./difficulty";
+import { track } from "./track";
 import { findPlayerByName, loadWorldCup, loadPlayers } from "./players";
 
 // Clients adopt the host's variant (PL or World Cup) and load its database so
@@ -271,6 +272,7 @@ export function doResolveKiller(playerId: string, takeKiller: boolean) {
   if (!s.isHost || s.turnPhase !== "offer" || s.activePlayerId !== playerId) return;
   if (timerHandle) clearTimeout(timerHandle);
   const took = takeKiller && s.killerAvailable;
+  if (took) track(["killer_taken"]);
   const playerName = s.players.find((p) => p.id === playerId)?.name ?? "";
   // Confirm the choice to everyone (host shows it locally, clients via the event),
   // hold a brief dramatic beat, then begin the answer turn.
@@ -334,6 +336,7 @@ export function doHandleResult(
 
   // A correct Killer answer wins it for the whole game — it can't be taken again.
   const killerWon = isKiller && correct;
+  if (killerWon) track(["killer_won"]);
   useKillerStore.setState({
     turnActive: false,
     players: updPlayers,
@@ -360,6 +363,7 @@ export function doHandleResult(
 
   const remaining = updPlayers.filter((p) => !p.isEliminated);
   if (remaining.length === 1) {
+    track(["games_completed"]);
     setTimeout(() => {
       useKillerStore.setState({ winner: remaining[0], phase: "game_over" });
       send(EVENTS.GAME_OVER, { winner: remaining[0] });
@@ -393,6 +397,7 @@ export function doStartGame() {
     turnPhase: "answer", killerArmRound, killerAvailable: true, killerArmed: false, killerJustArmed: false, killerTurn: false,
   });
   send(EVENTS.ORDER_REVEAL, { order, players: s.players, variant: getVariant(), killerArmRound, difficulty: s.difficulty });
+  track(["games_started", "mode:network", `variant:${getVariant()}`, `diff:${s.difficulty}`]);
 }
 
 // ── Called when the order reveal animation finishes (all devices) ─────────────

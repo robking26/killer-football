@@ -10,6 +10,7 @@ import { resetQuestionHistory } from "./killerQuestions";
 import { resetWorldCupHistory } from "./worldCupQuestions";
 import { getVariant } from "./gameVariant";
 import { Difficulty } from "./difficulty";
+import { track } from "./track";
 import { doBeginTurn } from "./gameLogic";
 
 function randInt<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
@@ -90,6 +91,7 @@ function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean,
     votes: {},
     voteNeeded: 0,
   });
+  track(["games_started", localMode ? "mode:local" : "mode:bots", `variant:${getVariant()}`, `diff:${difficulty}`]);
 }
 
 function mkPlayer(id: string, name: string, isHost: boolean): KillerPlayer {

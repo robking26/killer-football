@@ -1,6 +1,16 @@
 import { listFeedback, kvConfigured, Feedback } from "@/lib/feedbackStore";
+import { getStats } from "@/lib/statsStore";
 
 export const dynamic = "force-dynamic";
+
+function StatCard({ label, value, accent }: { label: string; value: number; accent?: string }) {
+  return (
+    <div style={{ background: "#1A1338", border: "1px solid #2F2656", borderRadius: 16, padding: "14px 16px" }}>
+      <div style={{ fontSize: 26, fontWeight: 900, color: accent ?? "#fff" }}>{value}</div>
+      <div style={{ fontSize: 12, color: "#B6B0D2" }}>{label}</div>
+    </div>
+  );
+}
 
 const TYPE_META: Record<Feedback["type"], { emoji: string; label: string; color: string }> = {
   bug: { emoji: "🐞", label: "Bug", color: "#FF5A74" },
@@ -42,6 +52,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   }
 
   const items = await listFeedback();
+  const stats = await getStats();
+  const n = (k: string) => stats[k] || 0;
   const counts = items.reduce((a, f) => { a[f.type] = (a[f.type] || 0) + 1; return a; }, {} as Record<string, number>);
   // Marketing list = only emails where the person ticked the consent box.
   const emails = Array.from(new Set(items.filter((f) => f.emailConsent && f.email).map((f) => f.email))) as string[];
@@ -55,18 +67,26 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </span>
       </div>
 
-      {/* Stats — placeholder until tracking is enabled */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10, marginTop: 18 }}>
+      {/* Play stats */}
+      <h2 style={{ fontWeight: 800, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.1em", color: "#B6B0D2", margin: "20px 0 12px" }}>📊 Play stats</h2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10 }}>
+        <StatCard label="Games started" value={n("games_started")} accent="#04F5FF" />
+        <StatCard label="Completed" value={n("games_completed")} accent="#3DF59B" />
+        <StatCard label="☠️ Killer taken" value={n("killer_taken")} accent="#FF5A74" />
+        <StatCard label="⚔️ Killer won" value={n("killer_won")} accent="#FFC93C" />
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 18, marginTop: 12, fontSize: 12.5, color: "#9aa" }}>
+        <span>Mode: <b style={{ color: "#fff" }}>{n("mode:local")}</b> local · <b style={{ color: "#fff" }}>{n("mode:bots")}</b> bots · <b style={{ color: "#fff" }}>{n("mode:network")}</b> network</span>
+        <span>Comp: <b style={{ color: "#fff" }}>{n("variant:pl")}</b> Prem · <b style={{ color: "#fff" }}>{n("variant:wc")}</b> World Cup</span>
+        <span>Difficulty: <b style={{ color: "#fff" }}>{n("diff:rookie")}</b> rookie · <b style={{ color: "#fff" }}>{n("diff:decent")}</b> decent · <b style={{ color: "#fff" }}>{n("diff:brutal")}</b> brutal</span>
+      </div>
+
+      {/* Feedback tallies */}
+      <h2 style={{ fontWeight: 800, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.1em", color: "#B6B0D2", margin: "24px 0 12px" }}>Feedback</h2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10 }}>
         {(["bug", "feedback", "other"] as const).map((t) => (
-          <div key={t} style={{ background: "#1A1338", border: "1px solid #2F2656", borderRadius: 16, padding: "14px 16px" }}>
-            <div style={{ fontSize: 26, fontWeight: 900 }}>{counts[t] || 0}</div>
-            <div style={{ fontSize: 12, color: "#B6B0D2" }}>{TYPE_META[t].emoji} {TYPE_META[t].label}</div>
-          </div>
+          <StatCard key={t} label={`${TYPE_META[t].emoji} ${TYPE_META[t].label}`} value={counts[t] || 0} accent={TYPE_META[t].color} />
         ))}
-        <div style={{ background: "#140E2C", border: "1px dashed #2F2656", borderRadius: 16, padding: "14px 16px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <div style={{ fontSize: 12, color: "#8C86B2" }}>📊 Play stats</div>
-          <div style={{ fontSize: 11, color: "#6b6690", marginTop: 2 }}>Coming soon</div>
-        </div>
       </div>
 
       {/* Collected emails — a copyable list for marketing */}
