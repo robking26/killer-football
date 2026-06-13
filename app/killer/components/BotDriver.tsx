@@ -49,7 +49,7 @@ export default function BotDriver({ skill }: { skill: number }) {
       if (scheduledKey.current === key) return; // already scheduled this turn
       scheduledKey.current = key;
 
-      const delay = 5000 + Math.random() * 3000; // think for 5–8s
+      const delay = 3000 + Math.random() * 2000; // think for 3–5s
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => answer(botId, key), delay);
     };
