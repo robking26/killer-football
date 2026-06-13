@@ -79,13 +79,16 @@ export function weekKey(d = new Date()): string {
 // ── ingest ───────────────────────────────────────────────────────────────────
 const RETAIN_TTL = 60 * 60 * 24 * 45; // keep daily-active sets ~45d for retention
 
-export async function record(fields: string[], uid?: string): Promise<void> {
+export async function record(fields: string[], uid?: string, aid?: string): Promise<void> {
   const today = dayKey();
   const ops: Promise<unknown>[] = [];
   for (const f of fields) {
     ops.push(hincr("stats", f));
     if (DAILY.has(f)) ops.push(hincr(`daily:${f}`, today));
   }
+  // Accounts bridge: link anon device → account id once sign-in provides one.
+  // `aid` is never set until auth ships, so this is dormant (zero extra writes).
+  if (uid && aid) ops.push(hset("identity", uid, aid));
   if (uid && fields.includes("visit")) {
     // Daily-active set doubles as the retention cohort source, so keep it ~45d.
     ops.push(sadd(`dau:${today}`, uid, RETAIN_TTL));

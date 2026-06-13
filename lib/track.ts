@@ -10,7 +10,7 @@ function post(body: object) {
 
 export function track(fields: string[]): void {
   if (typeof window === "undefined" || !fields.length) return;
-  post({ fields });
+  post({ fields, ...identity() });
 }
 
 // Stable anonymous device id (no PII) for DAU/WAU/MAU.
@@ -22,6 +22,23 @@ function deviceId(): string {
   } catch { return "anon"; }
 }
 
+// ── Accounts bridge (dormant until sign-in ships) ─────────────────────────────
+// Every event already carries the anon device id; when auth exists it should
+// call setAccountId() once after sign-in. From then on events also carry `aid`,
+// the server links anon→account, and the device's existing history (first/last
+// seen, retention) is inherited instead of resetting to zero. No-op today.
+function accountId(): string | undefined {
+  try { return localStorage.getItem("fk:account") || undefined; } catch { return undefined; }
+}
+export function setAccountId(id: string): void { try { localStorage.setItem("fk:account", id); } catch { /* ignore */ } }
+export function clearAccountId(): void { try { localStorage.removeItem("fk:account"); } catch { /* ignore */ } }
+
+// Identity carried on every event: always the anon uid, plus the account id once set.
+function identity(): { uid: string; aid?: string } {
+  const aid = accountId();
+  return aid ? { uid: deviceId(), aid } : { uid: deviceId() };
+}
+
 // Counts a unique active user for the day/week/month. Referrer lets the server
 // classify traffic source; the `s` param (set on shared links) lets it credit
 // traffic that arrived from a share.
@@ -30,7 +47,7 @@ export function trackVisit(): void {
   let ref = "", s = "";
   try { ref = document.referrer || ""; } catch { /* ignore */ }
   try { s = new URLSearchParams(window.location.search).get("s") || ""; } catch { /* ignore */ }
-  post({ fields: ["visit"], uid: deviceId(), ref, s });
+  post({ fields: ["visit"], ...identity(), ref, s });
 }
 
 // Tags a shared URL so the landing visit can be credited to a share (and to
@@ -89,5 +106,5 @@ export interface TrackQuestion {
 // Fire-and-forget per-question quality event (host only — it owns validation).
 export function trackQuestion(q: TrackQuestion): void {
   if (typeof window === "undefined" || !q.text) return;
-  post({ q: { id: questionId(q.text), text: q.text.slice(0, 160), difficulty: q.difficulty, variant: q.variant, outcome: q.outcome, ms: q.ms, elim: q.elim } });
+  post({ q: { id: questionId(q.text), text: q.text.slice(0, 160), difficulty: q.difficulty, variant: q.variant, outcome: q.outcome, ms: q.ms, elim: q.elim }, ...identity() });
 }

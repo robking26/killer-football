@@ -52,6 +52,9 @@ export async function POST(req: NextRequest) {
       .filter((f: unknown): f is string => typeof f === "string" && OK.test(f))
       .slice(0, 8);
     const uid = typeof body.uid === "string" ? body.uid.slice(0, 40) : undefined;
+    // Account id is absent until sign-in ships; when present the store links
+    // it to the anon device id so prior history carries over. No-op today.
+    const aid = typeof body.aid === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(body.aid) ? body.aid : undefined;
 
     // On a visit, capture audience dimensions server-side (trusted).
     const extra: string[] = [];
@@ -67,7 +70,7 @@ export async function POST(req: NextRequest) {
       else extra.push(`src:${source(typeof body.ref === "string" ? body.ref : "")}`);
     }
 
-    if (fields.length) await record([...fields, ...extra], uid);
+    if (fields.length) await record([...fields, ...extra], uid, aid);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ ok: false }, { status: 500 });
