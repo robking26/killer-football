@@ -267,17 +267,21 @@ const BAND2: Template[] = [...BAND1, t_apps_stat_club, t_club_between, t_stat_tw
 const BAND3: Template[] = [t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs, t_three_clubs];
 
 // ─── Round → difficulty band + window ──────────────────────────────────────────
+// EASE widens every answer-count window by 30% → ~30% more possible answers per
+// question → ~30% easier across all difficulties.
+const EASE = 1.3;
+const ease = ([lo, hi]: [number, number]): [number, number] => [Math.round(lo * EASE), Math.round(hi * EASE)];
 function difficultyForRound(round: number): { window: [number, number]; templates: Template[]; complexity: number } {
   if (round <= 3) {
     const w: Record<number, [number, number]> = { 1: [40, 60], 2: [28, 44], 3: [16, 28] };
-    return { window: w[round] ?? [16, 28], templates: BAND1, complexity: 2 };
+    return { window: ease(w[round] ?? [16, 28]), templates: BAND1, complexity: 2 };
   }
   if (round <= 5) {
     const w: Record<number, [number, number]> = { 4: [22, 34], 5: [8, 15] };
-    return { window: w[round] ?? [8, 15], templates: BAND2, complexity: 3 };
+    return { window: ease(w[round] ?? [8, 15]), templates: BAND2, complexity: 3 };
   }
   const w: Record<number, [number, number]> = { 6: [11, 18], 7: [8, 14], 8: [6, 11] };
-  return { window: w[round] ?? [3, 8], templates: BAND3, complexity: 4 };
+  return { window: ease(w[round] ?? [3, 8]), templates: BAND3, complexity: 4 };
 }
 
 function materialise(players: Player[], constraints: Constraint[], description: string, difficulty: number): KillerQuestion {

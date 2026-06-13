@@ -39,7 +39,14 @@ function ensurePools(db: WCPlayer[]) {
   BIG = Object.keys(cc).filter((c) => cc[c] >= 120);
   MED = Object.keys(cc).filter((c) => cc[c] >= 40);
 }
-const pickCountry = (broad: boolean) => (broad ? rand(BIG) : rand(MED));
+// Marquee nations the audience knows best — England weighted highest — so more
+// questions feature familiar teams instead of always landing on random nations.
+const MARQUEE = ["England", "England", "England", "Brazil", "Germany", "Argentina", "France", "Italy", "Spain", "Netherlands", "Portugal"];
+function pickCountry(broad: boolean): string {
+  const pool = broad ? BIG : MED;
+  if (Math.random() < 0.5) { const m = rand(MARQUEE); if (pool.includes(m)) return m; }
+  return rand(pool);
+}
 
 const cCountry = (c: string): Pred => (p) => p.country === c;
 const cCont = (k: string): Pred => (p) => p.continent === k;
@@ -56,7 +63,7 @@ const ERA_OLD: Pred = (p) => p.tournaments.some((y) => y < 1986);
 interface Ctx { years: number[]; era: Pred }
 
 function tuneGoals(db: WCPlayer[], base: Pred[], lo: number, hi: number): { c: Pred; desc: string } | null {
-  const over = Math.random() < 0.7;
+  const over = Math.random() < 0.45;
   for (const t of shuffle(GOAL_T)) {
     const c: Pred = over ? (p) => p.wcGoals >= t : (p) => p.wcGoals < t && p.wcGoals > 0;
     const n = count(db, [...base, c]);
@@ -73,10 +80,6 @@ const t_nat_goals: Tmpl = (db, lo, hi, x) => {
   const base: Pred[] = [useCont ? cCont(place) : cCountry(place), x.era];
   const t = tuneGoals(db, base, lo, hi);
   return t ? { description: `Name a player from ${place} with ${t.desc}`, cs: [...base, t.c] } : null;
-};
-const t_global_goals: Tmpl = (db, lo, hi, x) => {
-  const t = tuneGoals(db, [x.era], lo, hi);
-  return t ? { description: `Name a player with ${t.desc}`, cs: [x.era, t.c] } : null;
 };
 const t_cont_tournament: Tmpl = (db, lo, hi, x) => {
   for (let k = 0; k < 10; k++) { const ct = rand(CONTINENTS), y = rand(x.years); const cs = [cCont(ct), cYearPlayed(y)]; const n = count(db, cs); if (n >= lo && n <= hi) return { description: `Name a player from ${ct} who played at the ${y} World Cup`, cs }; }
@@ -119,14 +122,31 @@ const t_scored_two_years: Tmpl = (db, lo, hi, x) => {
   for (let k = 0; k < 20; k++) { const ys = shuffle(x.years).slice(0, 2); if (ys[0] === ys[1]) continue; const cs = [cYearScored(ys[0]), cYearScored(ys[1])]; const n = count(db, cs); if (n >= lo && n <= hi) return { description: `Name a player who scored at both the ${ys[0]} and ${ys[1]} World Cups`, cs }; }
   return null;
 };
+// Broad "played for {country} at a World Cup" — high variety, lots of England.
+const t_country_era: Tmpl = (db, lo, hi, x) => {
+  for (let k = 0; k < 14; k++) { const c = pickCountry(Math.random() < 0.7); const cs = [cCountry(c), x.era]; const n = count(db, cs); if (n >= lo && n <= hi) return { description: `Name a player who has played for ${c} at a World Cup`, cs }; }
+  return null;
+};
+// "Name a player from {continent} who scored at a World Cup" — non-threshold scoring.
+const t_cont_scored: Tmpl = (db, lo, hi, x) => {
+  for (let k = 0; k < 10; k++) { const ct = rand(CONTINENTS); const cs = [cCont(ct), (p: WCPlayer) => p.wcGoals > 0, x.era]; const n = count(db, cs); if (n >= lo && n <= hi) return { description: `Name a player from ${ct} who scored at a World Cup`, cs }; }
+  return null;
+};
 
-const BAND1: Tmpl[] = [t_nat_goals, t_global_goals, t_cont_tournament, t_app_count, t_country_tournament, t_scored_tournament];
-const BAND2: Tmpl[] = [t_country_tournament, t_scored_tournament, t_country_champion, t_country_goals, t_nat_goals];
-const BAND3: Tmpl[] = [t_country_scored_year, t_count_country, t_champion_goals, t_scored_two_years, t_country_champion];
+// Bands deliberately lean on country/tournament/champion variety; only one
+// goal-threshold template per band so "scored over N goals" stops dominating.
+const BAND1: Tmpl[] = [t_country_era, t_cont_tournament, t_country_tournament, t_scored_tournament, t_app_count, t_cont_scored, t_nat_goals];
+const BAND2: Tmpl[] = [t_country_era, t_country_tournament, t_scored_tournament, t_country_champion, t_count_country, t_country_goals];
+const BAND3: Tmpl[] = [t_country_scored_year, t_count_country, t_scored_two_years, t_country_champion, t_champion_goals];
 
-const WINDOWS: Record<number, [number, number]> = { 1: [30, 55], 2: [22, 38], 3: [14, 26], 4: [18, 30], 5: [8, 15], 6: [10, 18], 7: [7, 13], 8: [5, 10] };
+// Base windows, widened 30% (EASE) → ~30% more possible answers → ~30% easier.
+const EASE = 1.3;
+const WINDOWS_BASE: Record<number, [number, number]> = { 1: [30, 55], 2: [22, 38], 3: [14, 26], 4: [18, 30], 5: [8, 15], 6: [10, 18], 7: [7, 13], 8: [5, 10] };
+const WINDOWS: Record<number, [number, number]> = Object.fromEntries(
+  Object.entries(WINDOWS_BASE).map(([k, [lo, hi]]) => [k, [Math.round(lo * EASE), Math.round(hi * EASE)]]),
+) as Record<number, [number, number]>;
 function bandFor(round: number): { window: [number, number]; templates: Tmpl[]; ctx: Ctx } {
-  const window = WINDOWS[round] ?? [4, 8];
+  const window = WINDOWS[round] ?? [5, 10];
   // Rounds 1–5 stay 2002+; rounds 6–7 use 1986–98; rounds 8+ go pre-1986.
   if (round <= 3) return { window, templates: BAND1, ctx: { years: Y_VRECENT, era: ERA_2006 } };
   if (round <= 5) return { window, templates: BAND2, ctx: { years: Y_RECENT, era: ERA_2002 } };
@@ -156,8 +176,8 @@ export function generateWorldCupQuestion(round: number): KillerQuestion {
     return { description: r.description, answers: answers as unknown as KillerQuestion["answers"], difficulty: uiDifficulty, answerCount: answers.length };
   }
 
-  // Fallback — recent goalscorers from a big nation.
+  // Fallback — any player who's represented a big nation at a recent World Cup.
   const c = pickCountry(true);
-  const answers = db.filter((p) => p.country === c && p.wcGoals >= 1 && p.tournaments.some((y) => y >= 1994));
-  return { description: `Name a player from ${c} who scored at a World Cup`, answers: answers as unknown as KillerQuestion["answers"], difficulty: uiDifficulty, answerCount: answers.length };
+  const answers = db.filter((p) => p.country === c && p.tournaments.some((y) => y >= 1998));
+  return { description: `Name a player who has played for ${c} at a World Cup`, answers: answers as unknown as KillerQuestion["answers"], difficulty: uiDifficulty, answerCount: answers.length };
 }

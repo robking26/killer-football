@@ -36,7 +36,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   const [botName, setBotName] = useState("");
   const [botCount, setBotCount] = useState(3);
   // Shared by local + bots; for bots it also sets the AI skill.
-  const [difficulty, setDifficulty] = useState<Difficulty>("decent");
+  const [difficulty, setDifficulty] = useState<Difficulty>("rookie");
 
   const phase    = useKillerStore((s) => s.phase);
   const winner   = useKillerStore((s) => s.winner);

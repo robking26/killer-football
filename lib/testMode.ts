@@ -99,7 +99,7 @@ function mkPlayer(id: string, name: string, isHost: boolean): KillerPlayer {
 
 /** Local pass-and-play: 2–8 players sharing one device, optionally topped up
  *  with AI players (humans + bots ≤ 8). Blank slots fall back to "Player N". */
-export function startLocalGame(names: string[], difficulty: Difficulty = "decent", botCount = 0): void {
+export function startLocalGame(names: string[], difficulty: Difficulty = "rookie", botCount = 0): void {
   const humans = names.slice(0, 8).map((n, i) => n.trim() || `Player ${i + 1}`);
   const bots = makeBots(Math.max(0, Math.min(botCount, 8 - humans.length)));
   const players = [...humans.map((name, i) => mkPlayer(`local-${i}`, name, i === 0)), ...bots];

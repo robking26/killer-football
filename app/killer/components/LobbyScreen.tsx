@@ -45,7 +45,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [fromLink, setFromLink] = useState(false);
-  const [difficulty, setDifficulty] = useState<Difficulty>("decent");
+  const [difficulty, setDifficulty] = useState<Difficulty>("rookie");
 
   // Deep link: /{prem,worldcup}/network?room=CODE enters the lobby automatically.
   useEffect(() => {

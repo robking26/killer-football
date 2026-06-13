@@ -138,7 +138,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   isHost: false,
   localMode: false,
   gameVariant: "pl",
-  difficulty: "decent",
+  difficulty: "rookie",
   dbLoaded: false,
   pusherConfigured: false,
 
