@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useKillerStore } from "@/lib/killerStore";
 import { loadPlayers, loadWorldCup } from "@/lib/players";
 import { setVariant, GameVariant } from "@/lib/gameVariant";
-import { doOrderRevealDone } from "@/lib/gameLogic";
+import { doOrderRevealDone, pauseGame, resumeGame } from "@/lib/gameLogic";
 import { startTestGame, startLocalGame, startKillerTest } from "@/lib/testMode";
 import { primeHaptics } from "@/lib/haptics";
 import { track } from "@/lib/track";
@@ -45,14 +45,19 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   const playing  = started && (phase === "order_reveal" || phase === "playing" || phase === "game_over");
   const hasBots  = players.some((p) => p.id.startsWith("bot-"));
 
-  // Vs-bots: when the human is knocked out mid-game, offer play again / play on.
+  // Vs-bots: when the human is knocked out mid-game (and the game isn't already
+  // ending — 2+ players still in), offer play again / see who wins.
   const me = players.find((p) => p.id === myId) ?? null;
-  const humanOut = mode === "bots" && phase === "playing" && !winner && !!me && me.isEliminated;
-  const [elimSeen, setElimSeen] = useState(false); // chose "play on" (or already acted)
+  const stillIn = players.filter((p) => !p.isEliminated).length;
+  const humanOut = mode === "bots" && phase === "playing" && !winner && !!me && me.isEliminated && stillIn > 1;
+  const [elimSeen, setElimSeen] = useState(false); // chose an option (or already acted)
   const [showChoice, setShowChoice] = useState(false);
   useEffect(() => {
     if (humanOut && !elimSeen) {
-      const t = setTimeout(() => setShowChoice(true), 2200); // let the result land first
+      // Freeze the game immediately so it can't finish (and count as completed)
+      // while the eliminated player decides; show the choice after the result.
+      pauseGame();
+      const t = setTimeout(() => setShowChoice(true), 2200);
       return () => clearTimeout(t);
     }
     setShowChoice(false);
@@ -86,7 +91,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   }, [mode, names, localBots, botName, botCount, difficulty]);
 
   const onPlayAgain = useCallback(() => { track(["elim_play_again"]); replay(); }, [replay]);
-  const onPlayOn = useCallback(() => { track(["elim_play_on"]); setElimSeen(true); setShowChoice(false); }, []);
+  const onPlayOn = useCallback(() => { track(["elim_play_on"]); setElimSeen(true); setShowChoice(false); resumeGame(); }, []);
   const goHome = useCallback(() => {
     useKillerStore.setState({ phase: "home", turnActive: false, winner: null });
     router.push(home);

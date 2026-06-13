@@ -47,6 +47,7 @@ export interface GameState {
   turnOrder: string[]; // player IDs in order
 
   // Round
+  paused: boolean; // host halts turn progression (e.g. eliminated human deciding)
   round: number;
   currentTurnIndex: number; // index into turnOrder of the active player
   activePlayerId: string;   // authoritative — set by the host, mirrored by clients
@@ -145,6 +146,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   players: [],
   turnOrder: [],
 
+  paused: false,
   round: 1,
   currentTurnIndex: 0,
   activePlayerId: "",

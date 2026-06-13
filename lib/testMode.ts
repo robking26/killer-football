@@ -58,6 +58,7 @@ function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean,
 
     players,
     turnOrder,
+    paused: false,
     round: 1,
     currentTurnIndex: 0,
     activePlayerId: "",

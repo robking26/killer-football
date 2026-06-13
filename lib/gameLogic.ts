@@ -146,6 +146,7 @@ let myVoted = false;
 
 // ── Turn timer ─────────────────────────────────────────────────────────────────
 let timerHandle: ReturnType<typeof setTimeout> | null = null;
+let advanceHandle: ReturnType<typeof setTimeout> | null = null;
 
 // Walk `turnOrder` (the revealed play order) forward from `from`, skipping
 // eliminated players, and return the index of the next one still in the game.
@@ -169,7 +170,8 @@ function nextActiveIndex(turnOrder: string[], players: KillerPlayer[], from: num
 // matter how many lives). The question is a normal-difficulty round question —
 // the jeopardy is the stakes, not the obscurity.
 export function doBeginTurn(turnIndex: number, round: number) {
-  const { players, turnOrder } = useKillerStore.getState();
+  const { players, turnOrder, paused } = useKillerStore.getState();
+  if (paused) return; // host is holding the game (e.g. eliminated human deciding)
   const active = players.filter((p) => !p.isEliminated);
   if (active.length < 2) { console.warn("[beginTurn] need 2+ active"); return; }
 
@@ -356,15 +358,15 @@ export function doHandleResult(
   if (remaining.length === 1) {
     track(["games_completed"]);
     setTimeout(() => {
-      useKillerStore.setState({ winner: remaining[0], phase: "game_over" });
-      send(EVENTS.GAME_OVER, { winner: remaining[0] });
-    }, 3000);
+    useKillerStore.setState({ winner: remaining[0], phase: "game_over" });
+    send(EVENTS.GAME_OVER, { winner: remaining[0] });
+  }, 3000);
     return;
   }
 
-  setTimeout(() => {
+  advanceHandle = setTimeout(() => {
     const fresh = useKillerStore.getState();
-    if (fresh.voteActive) return; // paused for a vote — resumes after vote
+    if (fresh.voteActive || fresh.paused) return; // paused for a vote / decision
     // Advance through turnOrder from the slot after the current one, skipping
     // anyone eliminated (including the player who just went out). A round ticks
     // over whenever we wrap back to or before the current position.
@@ -375,6 +377,26 @@ export function doHandleResult(
   }, isKiller ? 6900 : 5700);
 }
 
+// ── Pause / resume turn progression (host) ─────────────────────────────────────
+// Used when an eliminated human in a vs-bots game is deciding whether to play
+// again or watch on — we freeze the game so it can't quietly finish (and count
+// as completed) underneath the choice overlay.
+export function pauseGame() {
+  if (advanceHandle) { clearTimeout(advanceHandle); advanceHandle = null; }
+  if (timerHandle) { clearTimeout(timerHandle); timerHandle = null; }
+  useKillerStore.setState({ paused: true });
+}
+export function resumeGame() {
+  const s = useKillerStore.getState();
+  if (!s.paused) return;
+  useKillerStore.setState({ paused: false });
+  if (!s.isHost) return;
+  const nextIdx = nextActiveIndex(s.turnOrder, s.players, s.currentTurnIndex + 1);
+  const wrapped = nextIdx <= s.currentTurnIndex;
+  const newRound = wrapped ? s.round + 1 : s.round;
+  doBeginTurn(nextIdx, newRound);
+}
+
 // ── HOST: start the game from the lobby ────────────────────────────────────────
 export function doStartGame() {
   const s = useKillerStore.getState();
@@ -383,7 +405,7 @@ export function doStartGame() {
   resetQuestionHistory();
   const killerArmRound = 0; // Killer now arms when half the room has lost a life
   useKillerStore.setState({
-    turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
+    turnOrder: order, round: 1, paused: false, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
     usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
     turnPhase: "answer", killerArmRound, killerAvailable: true, killerArmed: false, killerJustArmed: false, killerTurn: false,
   });
@@ -467,6 +489,7 @@ export function hasVoted(): boolean {
 const lobbyReset = {
   winner: null as KillerPlayer | null,
   currentQuestion: null,
+  paused: false,
   turnActive: false,
   lastResult: null,
   voteActive: false,
