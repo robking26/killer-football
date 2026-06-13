@@ -11,7 +11,7 @@ import { resetWorldCupHistory } from "./worldCupQuestions";
 import { getVariant } from "./gameVariant";
 import { Difficulty } from "./difficulty";
 import { track } from "./track";
-import { doBeginTurn } from "./gameLogic";
+import { doBeginTurn, pickKillerArmRound } from "./gameLogic";
 
 const BOT_NAMES = [
   "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana", "Iggy", "Jonel",
@@ -76,9 +76,9 @@ function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean,
     eightBallResult: null,
     eightBallAttempted: false,
 
-    // Killer Question — arms once half the room has lost a life (killerArmRound 0).
-    // An explicit value is a forced-early override used only by the quick test.
-    killerArmRound: killerArmRound ?? 0,
+    // Killer Question — arms at a mystery round (5/6/7). An explicit value is a
+    // forced-early override used only by the quick test.
+    killerArmRound: killerArmRound ?? pickKillerArmRound(),
     killerAvailable: true,
     killerArmed: false,
     killerJustArmed: false,

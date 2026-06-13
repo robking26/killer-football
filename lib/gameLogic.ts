@@ -104,15 +104,9 @@ export interface ResultDetail {
   isKiller?: boolean; // the answer was a Killer Question attempt (drives the dramatic slate)
 }
 
-// Players start on 3 lives. The Killer Question enters play once the room is
-// badly damaged — at least half of all players have lost 2 lives — or once the
-// game has run to the 5th round, whichever comes first.
-const START_LIVES = 3;
-function killerShouldArm(players: KillerPlayer[], round: number): boolean {
-  if (round >= 5) return true;
-  if (!players.length) return false;
-  const lostTwo = players.filter((p) => p.lives <= START_LIVES - 2).length; // 1 life left or out
-  return lostTwo / players.length >= 0.5;
+// The Killer Question enters play at a fixed (mystery) round: 5, 6 or 7.
+export function pickKillerArmRound(): number {
+  return [5, 6, 7][Math.floor(Math.random() * 3)];
 }
 
 let resultListener: ((r: ResultDetail) => void) | null = null;
@@ -179,10 +173,9 @@ export function doBeginTurn(turnIndex: number, round: number) {
   const activeId = turnOrder[idx];
 
   const s = useKillerStore.getState();
-  // The Killer arms once half the room has lost a life, then stays on for the
-  // rest of the game (killerArmed latches). killerArmRound > 0 is a forced-early
-  // override (the ?killer=1 quick test) and still honoured.
-  const killerActive = s.killerArmed || killerShouldArm(s.players, round) || (s.killerArmRound > 0 && round >= s.killerArmRound);
+  // The Killer arms at killerArmRound (5/6/7, chosen at game start) and stays on
+  // for the rest of the game (killerArmed latches).
+  const killerActive = s.killerArmed || (s.killerArmRound > 0 && round >= s.killerArmRound);
 
   if (killerActive && !s.killerArmed) {
     // First time it arms: play the dramatic intro on every device, then begin
@@ -403,7 +396,7 @@ export function doStartGame() {
   const active = s.players.filter((p) => !p.isEliminated);
   const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
   resetQuestionHistory();
-  const killerArmRound = 0; // Killer now arms when half the room has lost a life
+  const killerArmRound = pickKillerArmRound(); // mystery round (5/6/7) the Killer appears
   useKillerStore.setState({
     turnOrder: order, round: 1, paused: false, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
     usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
@@ -519,7 +512,7 @@ export function doPlayAgain() {
     return;
   }
   const players = s.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false, eliminatedAt: undefined }));
-  useKillerStore.setState({ ...lobbyReset, players, killerArmRound: 0 });
+  useKillerStore.setState({ ...lobbyReset, players, killerArmRound: pickKillerArmRound() });
   send(EVENTS.PLAY_AGAIN, { players });
 }
 
