@@ -103,7 +103,7 @@ export default function GameEntry({ initialVariant }: { initialVariant: GameVari
             <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-1.5 rounded-full font-body"
               style={{ height: 34, padding: "0 16px", background: "transparent", border: "1px solid rgba(255,255,255,0.1)", color: "var(--text2)", fontSize: 12, fontWeight: 600 }}>
-              ☕ Support Borky Labs
+              ☕ Support us
             </a>
           </div>
         </div>

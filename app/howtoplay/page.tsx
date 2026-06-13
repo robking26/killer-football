@@ -88,7 +88,7 @@ export default async function HowToPlay({ searchParams }: { searchParams: Promis
           <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
             style={{ display: "flex", alignItems: "center", gap: 6, height: 36, padding: "0 18px", borderRadius: 999,
               background: "var(--card)", border: "1px solid var(--line)", color: "var(--text2)", fontSize: 12, fontWeight: 600, textDecoration: "none" }}>
-            ☕ Support Borky Labs
+            ☕ Support us
           </a>
         </div>
       </div>
