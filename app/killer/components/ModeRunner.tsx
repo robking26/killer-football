@@ -262,7 +262,7 @@ function ElimChoice({ onPlayAgain, onPlayOn }: { onPlayAgain: () => void; onPlay
         <button onClick={onPlayOn}
           className="btn-press w-full py-3.5 rounded-2xl font-body font-semibold text-sm mt-3"
           style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
-          Play on — keep watching
+          See who wins
         </button>
       </div>
     </div>
