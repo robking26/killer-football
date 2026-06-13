@@ -3,6 +3,7 @@ import { getStats, getActive, getSeries, getQuestions, QStat } from "@/lib/stats
 import { aggregateFeedback, classify, computeInsights, healthScore, Insight } from "@/lib/insights";
 import { dataReadiness, generatedIdeas, userIdeas, GeneratedIdea, UserIdea } from "@/lib/ideas";
 import { forecast, milestones, ladderAbove, virality, projReadiness, Forecast, Milestone } from "@/lib/projections";
+import RefreshButton from "./RefreshButton";
 
 export const dynamic = "force-dynamic";
 
@@ -297,11 +298,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <span style={{ fontSize: 12, color: kvConfigured() ? C.green : C.amber }}>{kvConfigured() ? "● live data" : "● in-memory (set up KV to persist)"}</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <a href={tabHref(isForecast ? "forecast" : isIdeas ? "ideas" : undefined)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8, textDecoration: "none", background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px", color: C.text, fontSize: 13, fontWeight: 700 }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={C.cyan} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>
-            Refresh
-          </a>
+          <RefreshButton />
           <div style={{ display: "flex", alignItems: "center", gap: 16, background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: "12px 18px" }}>
             <div style={{ textAlign: "center" }}>
               <div style={{ fontSize: 34, fontWeight: 900, color: hColor, lineHeight: 1 }}>{health.score ?? "—"}</div>
