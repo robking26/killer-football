@@ -7,6 +7,10 @@ import { generateWorldCupQuestion } from "./worldCupQuestions";
 import { getVariant, setVariant, GameVariant } from "./gameVariant";
 import { Difficulty, effectiveRound } from "./difficulty";
 import { track, trackQuestion } from "./track";
+
+// Bot player ids are prefixed "bot-" (see testMode.ts). Inlined here rather than
+// imported to avoid a circular dependency with testMode.
+const isBot = (id: string): boolean => id.startsWith("bot-");
 import { findPlayerByName, loadWorldCup, loadPlayers } from "./players";
 
 // Clients adopt the host's variant (PL or World Cup) and load its database so
@@ -272,7 +276,7 @@ export function doResolveKiller(playerId: string, takeKiller: boolean) {
   if (!s.isHost || s.turnPhase !== "offer" || s.activePlayerId !== playerId) return;
   if (timerHandle) clearTimeout(timerHandle);
   const took = takeKiller && s.killerAvailable;
-  if (took) track(["killer_taken"]);
+  if (took && !isBot(playerId)) track(["killer_taken"]);
   const playerName = s.players.find((p) => p.id === playerId)?.name ?? "";
   // Confirm the choice to everyone (host shows it locally, clients via the event),
   // hold a brief dramatic beat, then begin the answer turn.
@@ -334,26 +338,30 @@ export function doHandleResult(
 
   console.log("[result]", { playerId, correct, timedOut, isKiller, lives: player.lives, out: player.isEliminated });
 
-  // analytics: answer outcome + which round players are eliminated on
-  track([timedOut ? "answers_timeout" : correct ? "answers_correct" : "answers_wrong"]);
-  if (player.isEliminated) track([`elim_round:${Math.min(15, Math.max(1, s.round))}`]);
+  // analytics: answer outcome + which round players are eliminated on.
+  // Bot turns are excluded — analytics should reflect real users only.
+  const human = !isBot(playerId);
+  if (human) {
+    track([timedOut ? "answers_timeout" : correct ? "answers_correct" : "answers_wrong"]);
+    if (player.isEliminated) track([`elim_round:${Math.min(15, Math.max(1, s.round))}`]);
 
-  // per-question quality (keyed by a hash of the question text). The 8-ball
-  // killer question isn't a standard generated question, so skip it.
-  if (!isKiller) {
-    trackQuestion({
-      text: question.description,
-      difficulty: question.difficulty,
-      variant: getVariant(),
-      outcome: timedOut ? "timeout" : correct ? "correct" : "wrong",
-      ms: s.timerStartedAt ? Math.min(120000, Date.now() - s.timerStartedAt) : 0,
-      elim: player.isEliminated,
-    });
+    // per-question quality (keyed by a hash of the question text). The 8-ball
+    // killer question isn't a standard generated question, so skip it.
+    if (!isKiller) {
+      trackQuestion({
+        text: question.description,
+        difficulty: question.difficulty,
+        variant: getVariant(),
+        outcome: timedOut ? "timeout" : correct ? "correct" : "wrong",
+        ms: s.timerStartedAt ? Math.min(120000, Date.now() - s.timerStartedAt) : 0,
+        elim: player.isEliminated,
+      });
+    }
   }
 
   // A correct Killer answer wins it for the whole game — it can't be taken again.
   const killerWon = isKiller && correct;
-  if (killerWon) track(["killer_won"]);
+  if (killerWon && human) track(["killer_won"]);
   useKillerStore.setState({
     turnActive: false,
     players: updPlayers,
