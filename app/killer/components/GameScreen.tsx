@@ -3,7 +3,7 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
-import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall, chooseKiller, onKillerDecision, KillerDecision } from "@/lib/gameLogic";
+import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall } from "@/lib/gameLogic";
 import { hapticSuccess, hapticWrong, hapticEliminated, hapticKillerWin, hapticKillerIntro } from "@/lib/haptics";
 import { useWakeLock } from "@/lib/useWakeLock";
 import PlayerTray from "./PlayerTray";
@@ -11,7 +11,6 @@ import TimerRing from "./TimerRing";
 import ResultOverlay from "./ResultOverlay";
 import EightBallCard from "./EightBallCard";
 import KillerIntro from "./KillerIntro";
-import KillerChoice from "./KillerChoice";
 import CustomKeyboard from "./CustomKeyboard";
 import { useLeaveIntercept, LeaveConfirmDialog, RejoinVoteOverlay } from "./LeaveConfirm";
 
@@ -53,22 +52,9 @@ export default function GameScreen() {
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
   const [urgent, setUrgent] = useState(false);
   const [showKillerIntro, setShowKillerIntro] = useState(false);
-  const [killerDecision, setKillerDecision] = useState<KillerDecision | null>(null);
 
   useLeaveIntercept(true, () => setShowLeave(true));
   useWakeLock(true); // keep the screen awake while the game is on (incl. spectating)
-
-  // The active player's Killer choice, confirmed to everyone with a brief beat.
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
-    const unsub = onKillerDecision((d) => {
-      if (d.took) hapticKillerIntro();
-      setKillerDecision(d);
-      clearTimeout(t);
-      t = setTimeout(() => setKillerDecision(null), 1700);
-    });
-    return () => { unsub(); clearTimeout(t); };
-  }, []);
 
   // The dramatic Killer-Question reveal — fires once, on every device.
   useEffect(() => {
@@ -86,10 +72,6 @@ export default function GameScreen() {
   const myPlayer      = store.getMyPlayer();
   // Local pass-and-play: the device always represents the active player.
   const isMyTurn      = store.localMode ? store.turnActive : store.isMyTurn();
-  // Killer-Question offer: the active player chooses; everyone else watches.
-  const offering      = store.turnPhase === "offer";
-  const iAmActive     = store.localMode ? true : store.isMyTurn();
-  const showKillerChoice = offering && iAmActive && !!activePlayer && !activePlayer.isEliminated;
   const nextPlayerId  = nextInOrder(store.turnOrder, store.players, store.activePlayerId);
   const nextPlayer    = store.players.find((p) => p.id === nextPlayerId) ?? null;
   const myTurnActive  = store.localMode
@@ -203,25 +185,6 @@ export default function GameScreen() {
 
       {/* ── Scrollable body ─────────────────────────────────────────────────── */}
       <div className="flex-1 scroll-area px-5 py-4 flex flex-col gap-4">
-
-        {/* Killer-Question offer — the active player's gamble */}
-        {showKillerChoice && (
-          <KillerChoice onTake={() => chooseKiller(true)} onSafe={() => chooseKiller(false)} />
-        )}
-        {offering && !showKillerChoice && (
-          <div className="rounded-2xl px-5 py-6 text-center"
-            style={{ background: "linear-gradient(160deg, #2A0610, #160410)", border: "1px solid rgba(255,59,90,0.4)" }}>
-            <motion.div animate={{ scale: [1, 1.16, 1], rotate: [0, -7, 7, 0] }} transition={{ duration: 1.6, repeat: Infinity }} style={{ fontSize: 38, lineHeight: 1 }}>☠️</motion.div>
-            <p className="font-display font-black uppercase text-lg mt-2" style={{ color: "#fff" }}>{activePlayer?.name}</p>
-            <p className="font-body text-xs mt-1" style={{ color: "#FFB3BF" }}>is deciding whether to take the Killer Question</p>
-            <div className="flex justify-center gap-1.5 mt-3">
-              {[0, 1, 2].map((i) => (
-                <motion.span key={i} animate={{ opacity: [0.25, 1, 0.25], y: [0, -3, 0] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.18 }}
-                  style={{ width: 6, height: 6, borderRadius: 3, background: "#FF5A74", display: "inline-block" }} />
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Question card */}
         <AnimatePresence mode="wait">
@@ -362,36 +325,6 @@ export default function GameScreen() {
 
       {/* ── Killer Question intro ───────────────────────────────────────────── */}
       <AnimatePresence>{showKillerIntro && <KillerIntro />}</AnimatePresence>
-
-      {/* ── Killer decision confirmation (took it / played safe) ─────────────── */}
-      <AnimatePresence>
-        {killerDecision && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[55] flex flex-col items-center justify-center px-8 text-center"
-            style={{ background: killerDecision.took ? "rgba(20,2,8,0.93)" : "rgba(8,10,15,0.9)", backdropFilter: "blur(8px)" }}
-          >
-            <motion.div
-              initial={{ scale: 0.3, rotate: killerDecision.took ? -25 : 0, opacity: 0 }}
-              animate={{ scale: [0.3, 1.3, 1], rotate: [killerDecision.took ? -25 : 0, killerDecision.took ? 12 : 0, 0], opacity: 1 }}
-              transition={{ duration: 0.6 }}
-              style={{ fontSize: 88, lineHeight: 1, filter: killerDecision.took ? "drop-shadow(0 0 30px rgba(255,40,70,0.6))" : "none" }}
-            >
-              {killerDecision.took ? "☠️" : "😅"}
-            </motion.div>
-            <motion.h1
-              initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.14 }}
-              className="font-display font-black uppercase leading-none mt-3"
-              style={{ fontSize: 36, color: killerDecision.took ? "#FF5A74" : "#fff", letterSpacing: "-0.02em", textShadow: killerDecision.took ? "0 0 26px rgba(255,40,70,0.5)" : "none" }}
-            >
-              {killerDecision.took ? "Takes the Killer!" : "Plays it safe"}
-            </motion.h1>
-            <p className="font-body text-sm mt-2" style={{ color: "#8A93A2" }}>
-              {killerDecision.playerName} {killerDecision.took ? "is rolling the dice…" : "passed on the gamble"}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* ── Result overlay ──────────────────────────────────────────────────── */}
       <ResultOverlay

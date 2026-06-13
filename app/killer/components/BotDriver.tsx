@@ -6,7 +6,7 @@
 // Renders nothing. Only active as the host (which test mode always is).
 import { useEffect, useRef } from "react";
 import { useKillerStore } from "@/lib/killerStore";
-import { doHandleResult, doResolveKiller } from "@/lib/gameLogic";
+import { doHandleResult } from "@/lib/gameLogic";
 import { closeDecoy } from "@/lib/players";
 import { isBot } from "@/lib/testMode";
 
@@ -38,40 +38,18 @@ export default function BotDriver({ skill }: { skill: number }) {
       }
     };
 
-    // Bots gamble on the Killer Question occasionally — more readily when they're
-    // down to their last life (a desperate roll of the dice).
-    const decideKiller = (botId: string, key: string) => {
-      const s = useKillerStore.getState();
-      if (s.turnPhase !== "offer" || s.activePlayerId !== botId) return;
-      const bot = s.players.find((p) => p.id === botId);
-      const chance = bot && bot.lives <= 1 ? 0.4 : 0.13;
-      doResolveKiller(botId, Math.random() < chance);
-    };
-
     const maybeSchedule = () => {
       const s = useKillerStore.getState();
       if (!s.isHost) return;
       const botId = s.activePlayerId;
       if (!botId || !isBot(botId)) return;
 
-      // Killer-Question offer phase — decide first, then the answer turn begins.
-      // Wait out the one-off intro animation before a bot commits.
-      if (s.turnPhase === "offer") {
-        const key = `offer-${s.round}-${botId}`;
-        if (scheduledKey.current === key) return;
-        scheduledKey.current = key;
-        if (timer.current) clearTimeout(timer.current);
-        const base = s.killerJustArmed ? 4600 : 1800;
-        timer.current = setTimeout(() => decideKiller(botId, key), base + Math.random() * 2400);
-        return;
-      }
-
       if (!s.turnActive || !s.currentQuestion) return;
       const key = `${s.timerStartedAt}-${botId}`;
       if (scheduledKey.current === key) return; // already scheduled this turn
       scheduledKey.current = key;
 
-      const delay = 3000 + Math.random() * 6000; // think for 3–9s (always under 10s)
+      const delay = 5000 + Math.random() * 3000; // think for 5–8s
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => answer(botId, key), delay);
     };

@@ -104,12 +104,6 @@ export interface ResultDetail {
   isKiller?: boolean; // the answer was a Killer Question attempt (drives the dramatic slate)
 }
 
-// ── Killer Question generator ─────────────────────────────────────────────────
-// The gamble: a Killer Question's difficulty is a mystery — it could be gentle
-// or brutal. We roll a pseudo-round across the whole spread and lean on the
-// (calibrated) round engines, so each attempt is genuinely unpredictable.
-function rand<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
-
 // Players start on 3 lives. The Killer Question only enters play once the room
 // has taken some damage: at least half of all players have lost a life.
 const START_LIVES = 3;
@@ -117,14 +111,6 @@ function killerShouldArm(players: KillerPlayer[]): boolean {
   if (!players.length) return false;
   const depleted = players.filter((p) => p.lives < START_LIVES).length;
   return depleted / players.length >= 0.5;
-}
-function makeKillerQuestion(): KillerQuestion {
-  const pseudoRound = rand([1, 1, 2, 3, 4, 6, 7, 8, 8]);
-  try {
-    return getVariant() === "wc" ? generateWorldCupQuestion(pseudoRound) : generateQuestion(pseudoRound);
-  } catch {
-    return getVariant() === "wc" ? generateWorldCupQuestion(3) : generateQuestion(3);
-  }
 }
 
 let resultListener: ((r: ResultDetail) => void) | null = null;
@@ -135,15 +121,6 @@ export function onResult(cb: (r: ResultDetail) => void): () => void {
 function emitResult(r: ResultDetail) {
   resultListener?.(r);
 }
-
-// ── Killer-decision emitter (confirms whether the active player took it) ───────
-export interface KillerDecision { playerName: string; took: boolean }
-let killerDecisionListener: ((d: KillerDecision) => void) | null = null;
-export function onKillerDecision(cb: (d: KillerDecision) => void): () => void {
-  killerDecisionListener = cb;
-  return () => { killerDecisionListener = null; };
-}
-function emitKillerDecision(d: KillerDecision) { killerDecisionListener?.(d); }
 
 // ── 8-ball broadcast (host → all): strips answers, rides usedPlayerIds along ───
 type EightBallResult = { playerId: string; playerName: string; correct: boolean } | null;
@@ -185,8 +162,10 @@ function nextActiveIndex(turnOrder: string[], players: KillerPlayer[], from: num
 }
 
 // ── HOST: begin a turn ─────────────────────────────────────────────────────────
-// If the Killer Question is in play (armed + not yet won) the active player is
-// first offered the choice; otherwise we go straight into a normal answer turn.
+// Once the room has taken enough damage the Killer Question kicks in and EVERY
+// turn becomes a mandatory Killer turn: answer right → +1 life, wrong → out (no
+// matter how many lives). The question is a normal-difficulty round question —
+// the jeopardy is the stakes, not the obscurity.
 export function doBeginTurn(turnIndex: number, round: number) {
   const { players, turnOrder } = useKillerStore.getState();
   const active = players.filter((p) => !p.isEliminated);
@@ -196,56 +175,54 @@ export function doBeginTurn(turnIndex: number, round: number) {
   const activeId = turnOrder[idx];
 
   const s = useKillerStore.getState();
-  // The Killer arms once half the room has lost a life. killerArmRound > 0 is a
-  // forced-early override (the ?killer=1 quick test) and still honoured.
-  const offerKiller = s.killerAvailable
-    && (killerShouldArm(s.players) || (s.killerArmRound > 0 && round >= s.killerArmRound));
+  // The Killer arms once half the room has lost a life, then stays on for the
+  // rest of the game (killerArmed latches). killerArmRound > 0 is a forced-early
+  // override (the ?killer=1 quick test) and still honoured.
+  const killerActive = s.killerArmed || killerShouldArm(s.players) || (s.killerArmRound > 0 && round >= s.killerArmRound);
 
-  if (offerKiller) {
-    const justArmed = !s.killerArmed; // first time it's ever offered → play the intro
-    console.log("[beginTurn] offer killer", { idx, round, justArmed });
+  if (killerActive && !s.killerArmed) {
+    // First time it arms: play the dramatic intro on every device, then begin
+    // the (now mandatory) Killer turn so the intro doesn't eat the answer timer.
+    console.log("[beginTurn] killer armed", { idx, round });
     useKillerStore.setState({
       currentQuestion: null,
       currentTurnIndex: idx,
       activePlayerId: activeId,
       round,
-      turnPhase: "offer",
+      turnPhase: "answer",
       turnActive: false,
       killerTurn: false,
       killerArmed: true,
-      killerJustArmed: justArmed,
+      killerJustArmed: true,
       timerStartedAt: null,
       myAnswer: "",
       inputValue: "",
     });
     send(EVENTS.KILLER_OFFER, {
-      activePlayerId: activeId, turnIndex: idx, round, justArmed,
+      activePlayerId: activeId, turnIndex: idx, round, justArmed: true,
       usedPlayerIds: useKillerStore.getState().usedPlayerIds,
     });
     if (timerHandle) clearTimeout(timerHandle);
-    // Generous decision window (after the one-off intro); auto-plays-on if idle.
-    const decisionMs = (justArmed ? 4200 : 0) + 16000;
-    timerHandle = setTimeout(() => doResolveKiller(activeId, false), decisionMs);
+    timerHandle = setTimeout(() => doStartAnswerTurn(idx, activeId, round, true), 4200);
     return;
   }
 
-  doStartAnswerTurn(idx, activeId, round, false);
+  doStartAnswerTurn(idx, activeId, round, killerActive);
 }
 
 // ── HOST: open the actual answering turn (normal or Killer Question) ───────────
+// The Killer Question is the SAME difficulty as a normal round question — only
+// the stakes differ (handled in doHandleResult). So both paths generate the
+// question the same way; `killer` just flags the stakes + the dramatic UI.
 function doStartAnswerTurn(idx: number, activeId: string, round: number, killer: boolean) {
   let question: KillerQuestion;
-  if (killer) {
-    question = makeKillerQuestion();
-  } else {
-    // The chosen difficulty maps the real round to an easier one (rookie/decent).
-    const er = effectiveRound(round, useKillerStore.getState().difficulty);
-    try {
-      question = getVariant() === "wc" ? generateWorldCupQuestion(er) : generateQuestion(er);
-    } catch (e) {
-      console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
-      question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
-    }
+  // The chosen difficulty maps the real round to an easier one (rookie/decent).
+  const er = effectiveRound(round, useKillerStore.getState().difficulty);
+  try {
+    question = getVariant() === "wc" ? generateWorldCupQuestion(er) : generateQuestion(er);
+  } catch (e) {
+    console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
+    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
   }
   const timerStartedAt = Date.now();
   const qNum = useKillerStore.getState().questionNumber;
@@ -280,32 +257,6 @@ function doStartAnswerTurn(idx: number, activeId: string, round: number, killer:
 
   if (timerHandle) clearTimeout(timerHandle);
   timerHandle = setTimeout(() => doHandleResult(activeId, "", false, true, question), 30500);
-}
-
-// ── HOST: resolve the active player's Killer-Question choice ───────────────────
-export function doResolveKiller(playerId: string, takeKiller: boolean) {
-  const s = useKillerStore.getState();
-  if (!s.isHost || s.turnPhase !== "offer" || s.activePlayerId !== playerId) return;
-  if (timerHandle) clearTimeout(timerHandle);
-  const took = takeKiller && s.killerAvailable;
-  if (took && !isBot(playerId)) track(["killer_taken"]);
-  const playerName = s.players.find((p) => p.id === playerId)?.name ?? "";
-  // Confirm the choice to everyone (host shows it locally, clients via the event),
-  // hold a brief dramatic beat, then begin the answer turn.
-  emitKillerDecision({ playerName, took });
-  send(EVENTS.KILLER_DECISION, { playerName, took });
-  const idx = s.currentTurnIndex, round = s.round;
-  timerHandle = setTimeout(() => doStartAnswerTurn(idx, playerId, round, took), 1700);
-}
-
-// The active player (or their device) takes or declines the Killer Question.
-export function chooseKiller(takeKiller: boolean) {
-  const s = useKillerStore.getState();
-  if (s.turnPhase !== "offer") return;
-  const meId = s.localMode ? s.activePlayerId : s.myPlayerId;
-  if (!meId || s.activePlayerId !== meId) return;
-  if (s.isHost) doResolveKiller(meId, takeKiller);
-  else send(EVENTS.KILLER_CHOICE, { playerId: meId, takeKiller });
 }
 
 // ── HOST: process an answer ────────────────────────────────────────────────────
@@ -358,8 +309,9 @@ export function doHandleResult(
     track([timedOut ? "answers_timeout" : correct ? "answers_correct" : "answers_wrong"]);
     if (player.isEliminated) track([`elim_round:${Math.min(15, Math.max(1, s.round))}`]);
 
-    // per-question quality (keyed by a hash of the question text). The 8-ball
-    // killer question isn't a standard generated question, so skip it.
+    // per-question quality (keyed by a hash of the question text). Killer turns
+    // are skipped: a wrong answer always eliminates there, which would distort
+    // the per-question difficulty/elimination signal.
     if (!isKiller) {
       trackQuestion({
         text: question.description,
@@ -372,14 +324,13 @@ export function doHandleResult(
     }
   }
 
-  // A correct Killer answer wins it for the whole game — it can't be taken again.
-  const killerWon = isKiller && correct;
-  if (killerWon && human) track(["killer_won"]);
+  // A correct Killer answer earns a life; the Killer stays in play (every turn
+  // is now a Killer turn once armed).
+  if (isKiller && correct && human) track(["killer_won"]);
   useKillerStore.setState({
     turnActive: false,
     players: updPlayers,
     killerTurn: false,
-    ...(killerWon ? { killerAvailable: false } : {}),
   });
 
   const detail: ResultDetail = {
@@ -624,7 +575,7 @@ export function initBindings() {
     });
   });
 
-  // ── KILLER_OFFER — clients show the choice / intro for the active player ────
+  // ── KILLER_OFFER — clients play the one-off "Killer armed" intro ───────────
   ch.bind(EVENTS.KILLER_OFFER, (data: {
     activePlayerId: string; turnIndex: number; round: number; justArmed: boolean; usedPlayerIds?: string[];
   }) => {
@@ -635,7 +586,7 @@ export function initBindings() {
       activePlayerId: data.activePlayerId,
       currentTurnIndex: data.turnIndex,
       round: data.round,
-      turnPhase: "offer",
+      turnPhase: "answer",
       turnActive: false,
       killerTurn: false,
       killerArmed: true,
@@ -644,19 +595,6 @@ export function initBindings() {
       timerStartedAt: null,
       ...(data.usedPlayerIds ? { usedPlayerIds: data.usedPlayerIds } : {}),
     });
-  });
-
-  // ── KILLER_CHOICE — host resolves the active player's decision ─────────────
-  ch.bind(EVENTS.KILLER_CHOICE, (data: { playerId: string; takeKiller: boolean }) => {
-    const s = useKillerStore.getState();
-    if (!s.isHost) return;
-    doResolveKiller(data.playerId, data.takeKiller);
-  });
-
-  // ── KILLER_DECISION — clients show the took/passed confirmation ────────────
-  ch.bind(EVENTS.KILLER_DECISION, (data: KillerDecision) => {
-    if (useKillerStore.getState().isHost) return;
-    emitKillerDecision(data);
   });
 
   // ── SUBMIT_ANSWER — host validates a client's answer ───────────────────────

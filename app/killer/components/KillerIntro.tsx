@@ -52,8 +52,9 @@ export default function KillerIntro() {
         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}
         className="font-body text-sm mt-5 max-w-xs" style={{ color: "#FFC2CC", lineHeight: 1.5 }}
       >
-        On your turn you may gamble. Get it <strong style={{ color: "#fff" }}>right</strong> and win an
-        extra life. Get it <strong style={{ color: "#fff" }}>wrong</strong> and you&apos;re
+        From now on <strong style={{ color: "#fff" }}>everyone</strong> must answer. Get it
+        <strong style={{ color: "#fff" }}> right</strong> and win an extra life. Get it
+        <strong style={{ color: "#fff" }}> wrong</strong> and you&apos;re
         <strong style={{ color: "#FF5A74" }}> instantly out</strong> — no matter how many lives you hold.
       </motion.p>
 
@@ -61,7 +62,7 @@ export default function KillerIntro() {
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }}
         className="font-body text-xs mt-4 uppercase tracking-[0.25em]" style={{ color: "#8A4452" }}
       >
-        Win it once — it&apos;s gone for good
+        No more safe turns
       </motion.p>
     </motion.div>
   );
