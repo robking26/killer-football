@@ -13,8 +13,6 @@ import { Difficulty } from "./difficulty";
 import { track } from "./track";
 import { doBeginTurn } from "./gameLogic";
 
-function randInt<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
-
 const BOT_NAMES = [
   "Bruno", "Cleo", "Diego", "Esme", "Frankie", "Gus", "Hana", "Iggy", "Jonel",
   "Kira", "Luca", "Mara", "Nico", "Otis", "Priya", "Quinn", "Remy", "Sasha",
@@ -77,8 +75,9 @@ function launch(players: KillerPlayer[], myPlayerId: string, localMode: boolean,
     eightBallResult: null,
     eightBallAttempted: false,
 
-    // Killer Question — armed for a random round (or an early override for testing).
-    killerArmRound: killerArmRound ?? randInt([3, 4, 5]),
+    // Killer Question — arms once half the room has lost a life (killerArmRound 0).
+    // An explicit value is a forced-early override used only by the quick test.
+    killerArmRound: killerArmRound ?? 0,
     killerAvailable: true,
     killerArmed: false,
     killerJustArmed: false,
@@ -98,12 +97,13 @@ function mkPlayer(id: string, name: string, isHost: boolean): KillerPlayer {
   return { id, name, lives: 3, isEliminated: false, isTyping: false, isHost, isSpectating: false };
 }
 
-/** Local pass-and-play: 2–8 human players sharing one device. Blank slots fall
- *  back to "Player N", so a game is playable without editing any names. */
-export function startLocalGame(names: string[], difficulty: Difficulty = "decent"): void {
-  const filled = names.slice(0, 8).map((n, i) => n.trim() || `Player ${i + 1}`);
-  if (filled.length < 2) return;
-  const players = filled.map((name, i) => mkPlayer(`local-${i}`, name, i === 0));
+/** Local pass-and-play: 2–8 players sharing one device, optionally topped up
+ *  with AI players (humans + bots ≤ 8). Blank slots fall back to "Player N". */
+export function startLocalGame(names: string[], difficulty: Difficulty = "decent", botCount = 0): void {
+  const humans = names.slice(0, 8).map((n, i) => n.trim() || `Player ${i + 1}`);
+  const bots = makeBots(Math.max(0, Math.min(botCount, 8 - humans.length)));
+  const players = [...humans.map((name, i) => mkPlayer(`local-${i}`, name, i === 0)), ...bots];
+  if (players.length < 2) return;
   launch(players, players[0].id, true, difficulty);
 }
 
@@ -114,10 +114,10 @@ export interface TestConfig {
   difficulty: Difficulty;
 }
 
-function makeBots(n: number): KillerPlayer[] {
+export function makeBots(n: number, startIndex = 1): KillerPlayer[] {
   const names = shuffle(BOT_NAMES); // fresh random names every game
   return Array.from({ length: n }, (_, i) => ({
-    id: `bot-${i + 1}`,
+    id: `bot-${startIndex + i}`,
     name: `${names[i % names.length]} (AI)`,
     lives: 3,
     isEliminated: false,

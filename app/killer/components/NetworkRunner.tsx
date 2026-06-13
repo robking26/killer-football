@@ -8,11 +8,13 @@ import { isConfigured } from "@/lib/realtime";
 import { loadPlayers, loadWorldCup } from "@/lib/players";
 import { setVariant, GameVariant } from "@/lib/gameVariant";
 import { doStartGame, doOrderRevealDone, doPlayAgain, rejoinSync } from "@/lib/gameLogic";
+import { botSkillFor } from "@/lib/difficulty";
 
 import LobbyScreen  from "./LobbyScreen";
 import OrderReveal  from "./OrderReveal";
 import GameScreen   from "./GameScreen";
 import WinnerScreen from "./WinnerScreen";
+import BotDriver    from "./BotDriver";
 
 export default function NetworkRunner({ variant }: { variant: GameVariant }) {
   const [dbReady, setDbReady] = useState(false);
@@ -38,9 +40,12 @@ export default function NetworkRunner({ variant }: { variant: GameVariant }) {
     };
   }, []);
 
-  const phase   = useKillerStore((s) => s.phase);
-  const winner  = useKillerStore((s) => s.winner);
-  const players = useKillerStore((s) => s.players);
+  const phase      = useKillerStore((s) => s.phase);
+  const winner     = useKillerStore((s) => s.winner);
+  const players    = useKillerStore((s) => s.players);
+  const isHost     = useKillerStore((s) => s.isHost);
+  const difficulty = useKillerStore((s) => s.difficulty);
+  const hostHasBots = isHost && players.some((p) => p.id.startsWith("bot-"));
 
   if (!dbReady) {
     return (
@@ -53,6 +58,7 @@ export default function NetworkRunner({ variant }: { variant: GameVariant }) {
 
   return (
     <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", display: "flex", flexDirection: "column", background: "var(--app-bg)" }}>
+      {hostHasBots && phase === "playing" && <BotDriver skill={botSkillFor(difficulty)} />}
       {(phase === "home" || phase === "lobby") && <LobbyScreen onGameStart={doStartGame} variant={variant} />}
       {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
       {phase === "playing" && <GameScreen />}

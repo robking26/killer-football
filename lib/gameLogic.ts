@@ -109,6 +109,15 @@ export interface ResultDetail {
 // or brutal. We roll a pseudo-round across the whole spread and lean on the
 // (calibrated) round engines, so each attempt is genuinely unpredictable.
 function rand<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
+
+// Players start on 3 lives. The Killer Question only enters play once the room
+// has taken some damage: at least half of all players have lost a life.
+const START_LIVES = 3;
+function killerShouldArm(players: KillerPlayer[]): boolean {
+  if (!players.length) return false;
+  const depleted = players.filter((p) => p.lives < START_LIVES).length;
+  return depleted / players.length >= 0.5;
+}
 function makeKillerQuestion(): KillerQuestion {
   const pseudoRound = rand([1, 1, 2, 3, 4, 6, 7, 8, 8]);
   try {
@@ -187,7 +196,10 @@ export function doBeginTurn(turnIndex: number, round: number) {
   const activeId = turnOrder[idx];
 
   const s = useKillerStore.getState();
-  const offerKiller = s.killerAvailable && s.killerArmRound > 0 && round >= s.killerArmRound;
+  // The Killer arms once half the room has lost a life. killerArmRound > 0 is a
+  // forced-early override (the ?killer=1 quick test) and still honoured.
+  const offerKiller = s.killerAvailable
+    && (killerShouldArm(s.players) || (s.killerArmRound > 0 && round >= s.killerArmRound));
 
   if (offerKiller) {
     const justArmed = !s.killerArmed; // first time it's ever offered → play the intro
@@ -312,8 +324,9 @@ export function doHandleResult(
   const question = qOverride ?? s.currentQuestion!;
   const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
 
-  // Mark the named player as used so nobody (on any device) can reuse them.
-  if (answer) consumePlayer(answer);
+  // Only a confirmed-correct answer is consumed (greyed out in suggestions);
+  // wrong guesses must stay available since that player may be a future answer.
+  if (answer && correct) consumePlayer(answer);
 
   const priorElim = s.players.filter((p) => p.isEliminated).length;
   const updPlayers = s.players.map((p) => {
@@ -415,7 +428,7 @@ export function doStartGame() {
   const active = s.players.filter((p) => !p.isEliminated);
   const order = [...active].sort(() => Math.random() - 0.5).map((p) => p.id);
   resetQuestionHistory();
-  const killerArmRound = rand([3, 4, 5]); // mystery: which round the Killer appears
+  const killerArmRound = 0; // Killer now arms when half the room has lost a life
   useKillerStore.setState({
     turnOrder: order, round: 1, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
     usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
@@ -530,7 +543,7 @@ export function doPlayAgain() {
     return;
   }
   const players = s.players.map((p) => ({ ...p, lives: 3, isEliminated: false, isSpectating: false, isTyping: false, eliminatedAt: undefined }));
-  useKillerStore.setState({ ...lobbyReset, players, killerArmRound: rand([3, 4, 5]) });
+  useKillerStore.setState({ ...lobbyReset, players, killerArmRound: 0 });
   send(EVENTS.PLAY_AGAIN, { players });
 }
 
@@ -745,7 +758,7 @@ export function initBindings() {
     const q = s.eightBallQuestion;
     if (!q) return;
     const correct = validateAnswer(q, data.answer);
-    consumePlayer(data.answer);
+    if (correct) consumePlayer(data.answer); // only confirmed answers are used up
     const playerName = s.players.find((p) => p.id === data.playerId)?.name ?? "";
 
     if (correct) {

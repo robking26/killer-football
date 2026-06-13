@@ -130,24 +130,48 @@ export function findPlayerByName(name: string): Player | undefined {
     ?? _db.find((p) => normalise(p.name).split(" ").pop() === n);
 }
 
-// A real, plausible-but-wrong guess for the bots: a genuine player who shares a
-// nationality (and ideally position) with a correct answer, but isn't one of
-// them — so it reads as a near-miss rather than gibberish.
+// A real, plausible-but-wrong guess for the bots: a genuine player who is as
+// close as possible to a correct answer — same nation/position/club and similar
+// career stats — but isn't one of them. So it reads as a true near-miss (a few
+// stats out in one or two categories) rather than gibberish.
 export function closeDecoy(answers: Player[], exclude: Set<string>): string | null {
   const pool: Player[] = getVariant() === "wc" ? (getWCDb() as unknown as Player[]) : getDb();
-  if (!pool.length) return null;
+  if (!pool.length || !answers.length) {
+    const rest0 = pool.filter((p) => !exclude.has(p.id));
+    return rest0.length ? rest0[Math.floor(Math.random() * rest0.length)].name : null;
+  }
   const blocked = new Set(exclude);
   for (const a of answers) blocked.add(a.id);
 
-  for (let t = 0; t < 6 && answers.length; t++) {
-    const a = answers[Math.floor(Math.random() * answers.length)];
-    // Same nation + same position is closest; fall back to same nation.
-    let near = pool.filter((p) => !blocked.has(p.id) && p.nationality === a.nationality && p.position === a.position);
-    if (!near.length) near = pool.filter((p) => !blocked.has(p.id) && p.nationality === a.nationality);
-    if (near.length) return near[Math.floor(Math.random() * near.length)].name;
+  // Pick a correct answer to shadow, then score the pool by similarity to it.
+  const a = answers[Math.floor(Math.random() * answers.length)];
+  const aClubs = new Set((a.clubs ?? []).map((c) => String(c).toLowerCase()));
+  // Closeness on a numeric stat: 1.0 when identical, decaying with the gap.
+  const near = (x: unknown, y: unknown, scale: number) => {
+    const d = Math.abs((Number(x) || 0) - (Number(y) || 0));
+    return 1 / (1 + d / scale);
+  };
+
+  let best: Player | null = null;
+  let bestScore = -1;
+  const tieBreak: Player[] = [];
+  for (const p of pool) {
+    if (blocked.has(p.id)) continue;
+    let score = 0;
+    if (p.nationality === a.nationality) score += 3;
+    if (p.position === a.position) score += 3;
+    if ((p.clubs ?? []).some((c) => aClubs.has(String(c).toLowerCase()))) score += 3;
+    // Similar career profile — a few stats out is exactly what we want.
+    score += near(p.plAppearances, a.plAppearances, 60) * 2;
+    score += near(p.plGoals, a.plGoals, 25);
+    score += near(p.plAssists, a.plAssists, 20);
+    score += near(p.internationalCaps, a.internationalCaps, 40);
+    if (score > bestScore) { bestScore = score; best = p; tieBreak.length = 0; tieBreak.push(p); }
+    else if (score > bestScore - 0.5) tieBreak.push(p);
   }
-  const rest = pool.filter((p) => !blocked.has(p.id));
-  return rest.length ? rest[Math.floor(Math.random() * rest.length)].name : null;
+  // A little variety among the closest matches so it isn't always the same name.
+  if (tieBreak.length) return tieBreak[Math.floor(Math.random() * Math.min(tieBreak.length, 5))].name;
+  return best ? best.name : null;
 }
 
 // Continent helpers

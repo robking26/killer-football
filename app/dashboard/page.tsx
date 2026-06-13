@@ -380,6 +380,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <BarRow label="Rookie" value={n("diff:rookie")} max={Math.max(1, n("diff:rookie"), n("diff:decent"), n("diff:brutal"))} color={C.amber} />
             <BarRow label="Decent" value={n("diff:decent")} max={Math.max(1, n("diff:rookie"), n("diff:decent"), n("diff:brutal"))} color={C.amber} />
             <BarRow label="Brutal" value={n("diff:brutal")} max={Math.max(1, n("diff:rookie"), n("diff:decent"), n("diff:brutal"))} color={C.amber} />
+            <div style={{ fontSize: 12, color: C.dim, margin: "12px 0 6px" }}>After being knocked out (vs bots)</div>
+            <BarRow label="Play again" value={n("elim_play_again")} max={Math.max(1, n("elim_play_again"), n("elim_play_on"))} color={C.green} />
+            <BarRow label="Play on" value={n("elim_play_on")} max={Math.max(1, n("elim_play_again"), n("elim_play_on"))} color={C.violet} />
           </Panel>
         </div>
         <div>

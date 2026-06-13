@@ -19,6 +19,8 @@ export function effectiveRound(round: number, d: Difficulty): number {
 }
 
 // vs-bots: how often the AI answers correctly, tied to the chosen difficulty.
+// Tuned down ~15% from the original 0.45/0.65/0.85 so bots feel a touch more
+// beatable while their wrong guesses stay believably close.
 export function botSkillFor(d: Difficulty): number {
-  return d === "rookie" ? 0.45 : d === "decent" ? 0.65 : 0.85;
+  return d === "rookie" ? 0.38 : d === "decent" ? 0.55 : 0.72;
 }

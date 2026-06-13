@@ -10,6 +10,7 @@ import { setVariant, GameVariant } from "@/lib/gameVariant";
 import { doOrderRevealDone } from "@/lib/gameLogic";
 import { startTestGame, startLocalGame, startKillerTest } from "@/lib/testMode";
 import { primeHaptics } from "@/lib/haptics";
+import { track } from "@/lib/track";
 
 import OrderReveal from "./OrderReveal";
 import GameScreen from "./GameScreen";
@@ -30,16 +31,32 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
 
   // Local setup
   const [names, setNames] = useState<string[]>(["", ""]);
+  const [localBots, setLocalBots] = useState(0); // AI players added to a local game
   // Bots setup — empty so "You" is a true placeholder (blank falls back to "You").
   const [botName, setBotName] = useState("");
   const [botCount, setBotCount] = useState(3);
   // Shared by local + bots; for bots it also sets the AI skill.
   const [difficulty, setDifficulty] = useState<Difficulty>("decent");
 
-  const phase   = useKillerStore((s) => s.phase);
-  const winner  = useKillerStore((s) => s.winner);
-  const players = useKillerStore((s) => s.players);
-  const playing = started && (phase === "order_reveal" || phase === "playing" || phase === "game_over");
+  const phase    = useKillerStore((s) => s.phase);
+  const winner   = useKillerStore((s) => s.winner);
+  const players  = useKillerStore((s) => s.players);
+  const myId     = useKillerStore((s) => s.myPlayerId);
+  const playing  = started && (phase === "order_reveal" || phase === "playing" || phase === "game_over");
+  const hasBots  = players.some((p) => p.id.startsWith("bot-"));
+
+  // Vs-bots: when the human is knocked out mid-game, offer play again / play on.
+  const me = players.find((p) => p.id === myId) ?? null;
+  const humanOut = mode === "bots" && phase === "playing" && !winner && !!me && me.isEliminated;
+  const [elimSeen, setElimSeen] = useState(false); // chose "play on" (or already acted)
+  const [showChoice, setShowChoice] = useState(false);
+  useEffect(() => {
+    if (humanOut && !elimSeen) {
+      const t = setTimeout(() => setShowChoice(true), 2200); // let the result land first
+      return () => clearTimeout(t);
+    }
+    setShowChoice(false);
+  }, [humanOut, elimSeen]);
 
   // Apply the variant + load its database on mount.
   useEffect(() => {
@@ -57,16 +74,19 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
     }
   }, [mode, killerFlag, dbReady, started, botName]);
 
-  const startLocal = useCallback(() => { primeHaptics(); setStarted(true); startLocalGame(names, difficulty); }, [names, difficulty]);
+  const startLocal = useCallback(() => { primeHaptics(); setElimSeen(false); setStarted(true); startLocalGame(names, difficulty, localBots); }, [names, difficulty, localBots]);
   const startBots = useCallback(() => {
-    primeHaptics(); setStarted(true);
+    primeHaptics(); setElimSeen(false); setStarted(true);
     startTestGame({ humanName: botName.trim() || "You", botCount, skill: botSkillFor(difficulty), difficulty });
   }, [botName, botCount, difficulty]);
   const replay = useCallback(() => {
-    primeHaptics();
-    if (mode === "local") startLocalGame(names, difficulty);
+    primeHaptics(); setElimSeen(false); setShowChoice(false);
+    if (mode === "local") startLocalGame(names, difficulty, localBots);
     else startTestGame({ humanName: botName.trim() || "You", botCount, skill: botSkillFor(difficulty), difficulty });
-  }, [mode, names, botName, botCount, difficulty]);
+  }, [mode, names, localBots, botName, botCount, difficulty]);
+
+  const onPlayAgain = useCallback(() => { track(["elim_play_again"]); replay(); }, [replay]);
+  const onPlayOn = useCallback(() => { track(["elim_play_on"]); setElimSeen(true); setShowChoice(false); }, []);
   const goHome = useCallback(() => {
     useKillerStore.setState({ phase: "home", turnActive: false, winner: null });
     router.push(home);
@@ -78,9 +98,10 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   if (playing) {
     return (
       <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", display: "flex", flexDirection: "column", position: "relative", background: "var(--app-bg)" }}>
-        {mode === "bots" && <BotDriver skill={botSkillFor(difficulty)} />}
+        {hasBots && <BotDriver skill={botSkillFor(difficulty)} />}
         {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
         {phase === "playing" && <GameScreen />}
+        {showChoice && <ElimChoice onPlayAgain={onPlayAgain} onPlayOn={onPlayOn} />}
         {phase === "game_over" && winner && <WinnerScreen winner={winner} players={players} onPlayAgain={replay} onExit={goHome} />}
       </div>
     );
@@ -112,10 +133,17 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
 
             <Field label="Players">
               <div className="flex items-center gap-3">
-                <Stepper value={names.length} min={2} max={8} onChange={(n) => setNames((a) => (
+                <Stepper value={names.length} min={2} max={8 - localBots} onChange={(n) => setNames((a) => (
                   n > a.length ? [...a, ...Array(n - a.length).fill("")] : a.slice(0, n)
                 ))} />
                 <p className="font-body text-sm" style={{ color: "var(--text2)" }}>sharing one phone</p>
+              </div>
+            </Field>
+
+            <Field label="AI players">
+              <div className="flex items-center gap-3">
+                <Stepper value={localBots} min={0} max={8 - names.length} onChange={setLocalBots} />
+                <p className="font-body text-sm" style={{ color: "var(--text2)" }}>{names.length + localBots} in total{localBots > 0 ? " (incl. bots)" : ""}</p>
               </div>
             </Field>
 
@@ -201,6 +229,30 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     <div>
       <p className="font-body text-xs uppercase tracking-widest mb-2" style={{ color: "var(--text2)" }}>{label}</p>
       {children}
+    </div>
+  );
+}
+
+// Shown when the human is knocked out of a vs-bots game: restart, or keep
+// watching the AI battle it out.
+function ElimChoice({ onPlayAgain, onPlayOn }: { onPlayAgain: () => void; onPlayOn: () => void }) {
+  return (
+    <div style={{ position: "absolute", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "rgba(6,8,15,0.78)", backdropFilter: "blur(6px)" }}>
+      <div className="rounded-3xl w-full max-w-sm px-6 py-8 text-center" style={{ background: "var(--card)", border: "1px solid var(--line)" }}>
+        <div style={{ fontSize: 44 }}>💀</div>
+        <h2 className="font-display font-black uppercase text-3xl text-white mt-2 leading-none">You&apos;re out</h2>
+        <p className="font-body text-sm mt-2 mb-7" style={{ color: "var(--text2)" }}>Fancy another go, or watch the bots fight to the finish?</p>
+        <button onClick={onPlayAgain}
+          className="btn-press w-full py-4 rounded-2xl font-display font-black uppercase text-xl tracking-wide"
+          style={{ background: "linear-gradient(135deg, var(--accent), var(--accent-2))", color: "#08121f" }}>
+          Play again ⚽
+        </button>
+        <button onClick={onPlayOn}
+          className="btn-press w-full py-3.5 rounded-2xl font-body font-semibold text-sm mt-3"
+          style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--line)" }}>
+          Play on — keep watching
+        </button>
+      </div>
     </div>
   );
 }

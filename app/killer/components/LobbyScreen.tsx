@@ -11,7 +11,8 @@ import PlayerAvatar from "./PlayerAvatar";
 import NameField from "./NameField";
 import DifficultyPicker from "./DifficultyPicker";
 import { Difficulty } from "@/lib/difficulty";
-import { GameVariant } from "@/lib/gameVariant";
+import { GameVariant, getVariant } from "@/lib/gameVariant";
+import { makeBots } from "@/lib/testMode";
 import { trackShareTag } from "@/lib/track";
 
 interface Props {
@@ -131,7 +132,21 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   }, [nameInput, codeInput]);
 
   const removePlayer = (id: string) => {
-    useKillerStore.setState((s) => ({ players: s.players.filter((p) => p.id !== id || p.isHost) }));
+    const players = useKillerStore.getState().players.filter((p) => p.id !== id || p.isHost);
+    useKillerStore.setState({ players });
+    send(EVENTS.GAME_STATE, { players, variant: getVariant() });
+  };
+
+  // Host can top the room up with AI players (humans + bots ≤ 8). The host runs
+  // the bots locally (BotDriver) and broadcasts the roster to every client.
+  const addBot = () => {
+    const s = useKillerStore.getState();
+    if (s.players.length >= 8) return;
+    const idxs = s.players.filter((p) => p.id.startsWith("bot-")).map((p) => parseInt(p.id.slice(4), 10) || 0);
+    const [bot] = makeBots(1, (idxs.length ? Math.max(...idxs) : 0) + 1);
+    const players = [...s.players, bot];
+    useKillerStore.setState({ players });
+    send(EVENTS.GAME_STATE, { players, variant: getVariant() });
   };
 
   // ── CHOOSE — consistent with the Local / Vs bots setup pages ─────────────────
@@ -254,7 +269,14 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
         </div>
       </div>
 
-      <p className="font-body text-xs mb-6" style={{ color: "var(--text2)" }}>Share the code — friends join on their own device</p>
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <p className="font-body text-xs" style={{ color: "var(--text2)" }}>Share the code — friends join on their own device</p>
+        <button onClick={addBot} disabled={store.players.length >= 8}
+          className="btn-press flex-shrink-0 rounded-xl px-3 py-2 font-body font-bold text-xs"
+          style={{ background: store.players.length >= 8 ? "var(--card)" : "var(--card-2)", border: "1px solid var(--line)", color: store.players.length >= 8 ? "var(--text3)" : "var(--accent)", opacity: store.players.length >= 8 ? 0.5 : 1 }}>
+          + Add AI 🤖
+        </button>
+      </div>
 
       <div className="flex-1 scroll-area">
         <PlayerList players={store.players} canRemove={true} onRemove={removePlayer} myId={store.myPlayerId} />
