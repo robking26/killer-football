@@ -104,13 +104,15 @@ export interface ResultDetail {
   isKiller?: boolean; // the answer was a Killer Question attempt (drives the dramatic slate)
 }
 
-// Players start on 3 lives. The Killer Question only enters play once the room
-// has taken some damage: at least half of all players have lost a life.
+// Players start on 3 lives. The Killer Question enters play once the room is
+// badly damaged — at least half of all players have lost 2 lives — or once the
+// game has run to the 5th round, whichever comes first.
 const START_LIVES = 3;
-function killerShouldArm(players: KillerPlayer[]): boolean {
+function killerShouldArm(players: KillerPlayer[], round: number): boolean {
+  if (round >= 5) return true;
   if (!players.length) return false;
-  const depleted = players.filter((p) => p.lives < START_LIVES).length;
-  return depleted / players.length >= 0.5;
+  const lostTwo = players.filter((p) => p.lives <= START_LIVES - 2).length; // 1 life left or out
+  return lostTwo / players.length >= 0.5;
 }
 
 let resultListener: ((r: ResultDetail) => void) | null = null;
@@ -178,7 +180,7 @@ export function doBeginTurn(turnIndex: number, round: number) {
   // The Killer arms once half the room has lost a life, then stays on for the
   // rest of the game (killerArmed latches). killerArmRound > 0 is a forced-early
   // override (the ?killer=1 quick test) and still honoured.
-  const killerActive = s.killerArmed || killerShouldArm(s.players) || (s.killerArmRound > 0 && round >= s.killerArmRound);
+  const killerActive = s.killerArmed || killerShouldArm(s.players, round) || (s.killerArmRound > 0 && round >= s.killerArmRound);
 
   if (killerActive && !s.killerArmed) {
     // First time it arms: play the dramatic intro on every device, then begin
