@@ -334,6 +334,10 @@ export function doHandleResult(
 
   console.log("[result]", { playerId, correct, timedOut, isKiller, lives: player.lives, out: player.isEliminated });
 
+  // analytics: answer outcome + which round players are eliminated on
+  track([timedOut ? "answers_timeout" : correct ? "answers_correct" : "answers_wrong"]);
+  if (player.isEliminated) track([`elim_round:${Math.min(15, Math.max(1, s.round))}`]);
+
   // A correct Killer answer wins it for the whole game — it can't be taken again.
   const killerWon = isKiller && correct;
   if (killerWon) track(["killer_won"]);

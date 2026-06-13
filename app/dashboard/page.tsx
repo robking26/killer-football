@@ -1,134 +1,256 @@
 import { listFeedback, kvConfigured, Feedback } from "@/lib/feedbackStore";
-import { getStats } from "@/lib/statsStore";
+import { getStats, getActive, getSeries } from "@/lib/statsStore";
+import { aggregateFeedback, classify, computeInsights, healthScore, Insight } from "@/lib/insights";
 
 export const dynamic = "force-dynamic";
 
-function StatCard({ label, value, accent }: { label: string; value: number; accent?: string }) {
-  return (
-    <div style={{ background: "#1A1338", border: "1px solid #2F2656", borderRadius: 16, padding: "14px 16px" }}>
-      <div style={{ fontSize: 26, fontWeight: 900, color: accent ?? "#fff" }}>{value}</div>
-      <div style={{ fontSize: 12, color: "#B6B0D2" }}>{label}</div>
-    </div>
-  );
-}
+const C = { bg: "#0B0A14", card: "#15131F", card2: "#100E1A", line: "#272340", text: "#fff", muted: "#9b96b8", dim: "#6b6690",
+  cyan: "#04F5FF", green: "#3DF59B", amber: "#FFC93C", red: "#FF5A74", violet: "#8B5CF6" };
 
 const TYPE_META: Record<Feedback["type"], { emoji: string; label: string; color: string }> = {
-  bug: { emoji: "🐞", label: "Bug", color: "#FF5A74" },
-  feedback: { emoji: "💬", label: "Feedback", color: "#04F5FF" },
-  other: { emoji: "✨", label: "Other", color: "#FFC93C" },
+  bug: { emoji: "🐞", label: "Bug", color: C.red },
+  feedback: { emoji: "💬", label: "Feedback", color: C.cyan },
+  other: { emoji: "✨", label: "Other", color: C.amber },
 };
+const SENT = { positive: C.green, negative: C.red, neutral: C.dim } as const;
 
 function Gate({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: "#0E0A24", color: "#fff", fontFamily: "system-ui, sans-serif" }}>
-      <div style={{ maxWidth: 760, margin: "0 auto", padding: "28px 20px 80px" }}>{children}</div>
+    <div style={{ position: "fixed", inset: 0, overflowY: "auto", background: C.bg, color: C.text, fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
+      <div style={{ maxWidth: 1040, margin: "0 auto", padding: "28px 22px 90px" }}>{children}</div>
     </div>
   );
 }
+
+// ── tiny inline charts ────────────────────────────────────────────────────────
+function Sparkline({ data, color = C.cyan }: { data: number[]; color?: string }) {
+  const max = Math.max(1, ...data); const w = 130, h = 30;
+  const pts = data.map((v, i) => `${(i / (data.length - 1 || 1)) * w},${h - (v / max) * (h - 3) - 1.5}`).join(" ");
+  return (
+    <svg width="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ display: "block", marginTop: 10, height: 30 }}>
+      <polyline points={pts} fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+function Delta({ pct }: { pct: number }) {
+  const up = pct >= 0; const col = pct === 0 ? C.dim : up ? C.green : C.red;
+  return <span style={{ fontSize: 12, fontWeight: 700, color: col }}>{up ? "▲" : "▼"} {Math.abs(pct)}%</span>;
+}
+function Kpi({ label, value, delta, series, accent }: { label: string; value: string; delta?: number; series?: number[]; accent?: string }) {
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 16 }}>
+      <div style={{ fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em" }}>{label}</div>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginTop: 6 }}>
+        <div style={{ fontSize: 28, fontWeight: 900, color: accent ?? C.text, letterSpacing: "-0.02em" }}>{value}</div>
+        {delta !== undefined && <Delta pct={delta} />}
+      </div>
+      {series && <Sparkline data={series} color={accent ?? C.cyan} />}
+    </div>
+  );
+}
+function H2({ children }: { children: React.ReactNode }) {
+  return <h2 style={{ fontWeight: 800, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.12em", color: C.muted, margin: "30px 0 12px" }}>{children}</h2>;
+}
+function Panel({ children }: { children: React.ReactNode }) {
+  return <div style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 18 }}>{children}</div>;
+}
+function BarRow({ label, value, max, color = C.cyan }: { label: string; value: number; max: number; color?: string }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
+      <div style={{ width: 110, fontSize: 13, color: C.muted, flexShrink: 0 }}>{label}</div>
+      <div style={{ flex: 1, height: 10, background: C.card2, borderRadius: 6, overflow: "hidden" }}>
+        <div style={{ height: "100%", width: `${max ? (value / max) * 100 : 0}%`, background: color, borderRadius: 6 }} />
+      </div>
+      <div style={{ width: 44, textAlign: "right", fontSize: 13, fontWeight: 700 }}>{value}</div>
+    </div>
+  );
+}
+const SEV: Record<Insight["severity"], { c: string; i: string }> = {
+  good: { c: C.green, i: "✓" }, info: { c: C.cyan, i: "ℹ" }, warn: { c: C.amber, i: "!" }, crit: { c: C.red, i: "▲" },
+};
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ key?: string }> }) {
   const { key } = await searchParams;
   const secret = process.env.DASHBOARD_KEY;
+  if (!secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>Dashboard not configured</h1><p style={{ color: C.muted, marginTop: 10 }}>Set <code>DASHBOARD_KEY</code> in Vercel, then open <code>/dashboard?key=…</code>.</p></Gate>;
+  if (key !== secret) return <Gate><h1 style={{ fontWeight: 900, fontSize: 24 }}>🔒 Private</h1><p style={{ color: C.muted, marginTop: 10 }}>Append your access key: <code>/dashboard?key=…</code></p></Gate>;
 
-  if (!secret) {
-    return (
-      <Gate>
-        <h1 style={{ fontWeight: 900, fontSize: 24, textTransform: "uppercase" }}>Dashboard not configured</h1>
-        <p style={{ color: "#B6B0D2", marginTop: 10, lineHeight: 1.6 }}>
-          Set a <code>DASHBOARD_KEY</code> environment variable in Vercel, then open
-          <code> /dashboard?key=YOUR_KEY</code>. For persistent storage, also add a KV / Upstash store
-          (it injects <code>KV_REST_API_URL</code> and <code>KV_REST_API_TOKEN</code>).
-        </p>
-      </Gate>
-    );
-  }
-  if (key !== secret) {
-    return (
-      <Gate>
-        <h1 style={{ fontWeight: 900, fontSize: 24, textTransform: "uppercase" }}>🔒 Private</h1>
-        <p style={{ color: "#B6B0D2", marginTop: 10 }}>Append your access key: <code>/dashboard?key=…</code></p>
-      </Gate>
-    );
-  }
-
-  const items = await listFeedback();
-  const stats = await getStats();
+  const [stats, active, ssSeries, scSeries, items] = await Promise.all([
+    getStats(), getActive(), getSeries("games_started", 14), getSeries("games_completed", 14), listFeedback(),
+  ]);
+  const fb = aggregateFeedback(items);
+  const insights = computeInsights(stats, fb);
+  const health = healthScore(stats, fb);
   const n = (k: string) => stats[k] || 0;
-  const counts = items.reduce((a, f) => { a[f.type] = (a[f.type] || 0) + 1; return a; }, {} as Record<string, number>);
-  // Marketing list = only emails where the person ticked the consent box.
+
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  const ssV = ssSeries.map((d) => d.value), scV = scSeries.map((d) => d.value);
+  const delta = (cur: number, prev: number) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : cur > 0 ? 100 : 0);
+
+  const started = n("games_started"), completed = n("games_completed");
+  const completionPct = started ? Math.round((completed / started) * 100) : 0;
+  const correct = n("answers_correct"), wrong = n("answers_wrong"), timeouts = n("answers_timeout");
+  const answered = correct + wrong + timeouts;
+  const accuracyPct = answered ? Math.round((correct / answered) * 100) : 0;
+  const avgQ = started ? (answered / started).toFixed(1) : "0";
+
+  // eliminations by round
+  const elims: { round: number; count: number }[] = [];
+  for (let r = 1; r <= 15; r++) { const c = n(`elim_round:${r}`); if (c) elims.push({ round: r, count: c }); }
+  const elimTotal = sum(elims.map((e) => e.count));
+  const elimMax = Math.max(1, ...elims.map((e) => e.count));
+  const avgRound = elimTotal ? (sum(elims.map((e) => e.round * e.count)) / elimTotal).toFixed(1) : "0";
+
   const emails = Array.from(new Set(items.filter((f) => f.emailConsent && f.email).map((f) => f.email))) as string[];
+  const hColor = health.score == null ? C.dim : health.score >= 70 ? C.green : health.score >= 45 ? C.amber : C.red;
 
   return (
     <Gate>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ fontWeight: 900, fontSize: 26, textTransform: "uppercase", letterSpacing: "-0.02em" }}>⚽ Killer Dashboard</h1>
-        <span style={{ fontSize: 12, color: kvConfigured() ? "#3DF59B" : "#FFB800" }}>
-          {kvConfigured() ? "● storage connected" : "● in-memory (set up KV to persist)"}
-        </span>
-      </div>
-
-      {/* Play stats */}
-      <h2 style={{ fontWeight: 800, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.1em", color: "#B6B0D2", margin: "20px 0 12px" }}>📊 Play stats</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10 }}>
-        <StatCard label="Games started" value={n("games_started")} accent="#04F5FF" />
-        <StatCard label="Completed" value={n("games_completed")} accent="#3DF59B" />
-        <StatCard label="☠️ Killer taken" value={n("killer_taken")} accent="#FF5A74" />
-        <StatCard label="⚔️ Killer won" value={n("killer_won")} accent="#FFC93C" />
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 18, marginTop: 12, fontSize: 12.5, color: "#9aa" }}>
-        <span>Mode: <b style={{ color: "#fff" }}>{n("mode:local")}</b> local · <b style={{ color: "#fff" }}>{n("mode:bots")}</b> bots · <b style={{ color: "#fff" }}>{n("mode:network")}</b> network</span>
-        <span>Comp: <b style={{ color: "#fff" }}>{n("variant:pl")}</b> Prem · <b style={{ color: "#fff" }}>{n("variant:wc")}</b> World Cup</span>
-        <span>Difficulty: <b style={{ color: "#fff" }}>{n("diff:rookie")}</b> rookie · <b style={{ color: "#fff" }}>{n("diff:decent")}</b> decent · <b style={{ color: "#fff" }}>{n("diff:brutal")}</b> brutal</span>
-      </div>
-
-      {/* Feedback tallies */}
-      <h2 style={{ fontWeight: 800, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.1em", color: "#B6B0D2", margin: "24px 0 12px" }}>Feedback</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10 }}>
-        {(["bug", "feedback", "other"] as const).map((t) => (
-          <StatCard key={t} label={`${TYPE_META[t].emoji} ${TYPE_META[t].label}`} value={counts[t] || 0} accent={TYPE_META[t].color} />
-        ))}
-      </div>
-
-      {/* Collected emails — a copyable list for marketing */}
-      {emails.length > 0 && (
-        <div style={{ marginTop: 18, background: "#140E2C", border: "1px solid #2F2656", borderRadius: 14, padding: 14 }}>
-          <div style={{ fontSize: 12, color: "#B6B0D2", marginBottom: 8 }}>📧 Marketing list ({emails.length}) — opted-in emails only · tap/select to copy</div>
-          <div style={{ fontSize: 12.5, color: "#fff", userSelect: "all", WebkitUserSelect: "all", wordBreak: "break-all", lineHeight: 1.7 }}>{emails.join(", ")}</div>
+      {/* Header + health score */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div>
+          <h1 style={{ fontWeight: 900, fontSize: 26, letterSpacing: "-0.02em" }}>⚽ Football Killer · Analytics</h1>
+          <span style={{ fontSize: 12, color: kvConfigured() ? C.green : C.amber }}>{kvConfigured() ? "● live data" : "● in-memory (set up KV to persist)"}</span>
         </div>
-      )}
-
-      <h2 style={{ fontWeight: 800, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.1em", color: "#B6B0D2", margin: "26px 0 12px" }}>
-        Recent feedback ({items.length})
-      </h2>
-      {items.length === 0 ? (
-        <p style={{ color: "#8C86B2" }}>No feedback yet.</p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {items.map((f) => {
-            const m = TYPE_META[f.type];
-            return (
-              <div key={f.id} style={{ background: "#1A1338", border: "1px solid #2F2656", borderRadius: 14, padding: 16 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: m.color, textTransform: "uppercase", letterSpacing: "0.06em" }}>{m.emoji} {m.label}</span>
-                  {f.variant && <span style={{ fontSize: 11, color: "#8C86B2" }}>· {f.variant}</span>}
-                  <span style={{ fontSize: 11, color: "#6b6690", marginLeft: "auto" }}>{new Date(f.ts).toLocaleString()}</span>
-                </div>
-                <div style={{ fontSize: 14, color: "#fff", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>{f.message}</div>
-                <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8, fontSize: 12, color: "#9aa" }}>
-                  {(f.name || f.contact) && <span>👤 {f.name || f.contact}</span>}
-                  {f.email && (
-                    <span>✉️ <a href={`mailto:${f.email}`} style={{ color: "#04F5FF", textDecoration: "none" }}>{f.email}</a>
-                      {f.emailConsent
-                        ? <span style={{ color: "#3DF59B", marginLeft: 6 }}>✓ opted in</span>
-                        : <span style={{ color: "#6b6690", marginLeft: 6 }}>(reply only)</span>}
-                    </span>
-                  )}
-                </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: "12px 18px" }}>
+          <div style={{ textAlign: "center" }}>
+            <div style={{ fontSize: 34, fontWeight: 900, color: hColor, lineHeight: 1 }}>{health.score ?? "—"}</div>
+            <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em", marginTop: 2 }}>Health</div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {health.factors.map((f) => (
+              <div key={f.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: C.muted }}>
+                <span style={{ width: 96 }}>{f.label}</span>
+                <div style={{ width: 70, height: 5, background: C.card2, borderRadius: 3, overflow: "hidden" }}><div style={{ height: "100%", width: `${f.value}%`, background: hColor }} /></div>
               </div>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      )}
+      </div>
+
+      {/* KPI grid */}
+      <H2>Key metrics</H2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+        <Kpi label="DAU" value={String(active.dau)} delta={delta(active.dau, active.dauPrev)} accent={C.cyan} />
+        <Kpi label="WAU" value={String(active.wau)} />
+        <Kpi label="MAU" value={String(active.mau)} />
+        <Kpi label="Games started" value={String(started)} delta={delta(sum(ssV.slice(-7)), sum(ssV.slice(0, 7)))} series={ssV} accent={C.cyan} />
+        <Kpi label="Completed" value={String(completed)} delta={delta(sum(scV.slice(-7)), sum(scV.slice(0, 7)))} series={scV} accent={C.green} />
+        <Kpi label="Completion" value={`${completionPct}%`} accent={completionPct >= 45 ? C.green : C.amber} />
+        <Kpi label="Avg round reached" value={avgRound} />
+        <Kpi label="Answers / game" value={avgQ} />
+        <Kpi label="Accuracy" value={`${accuracyPct}%`} accent={C.amber} />
+        <Kpi label="☠️ Killer taken" value={String(n("killer_taken"))} accent={C.red} />
+        <Kpi label="⚔️ Killer won" value={String(n("killer_won"))} accent={C.amber} />
+        <Kpi label="Share clicks" value={String(n("share_clicked"))} accent={C.violet} />
+        <Kpi label="Feedback" value={String(fb.total)} />
+        <Kpi label="Positive sentiment" value={`${fb.positivePct}%`} accent={C.green} />
+      </div>
+
+      {/* Automated insights */}
+      <H2>🤖 Automated insights</H2>
+      <Panel>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {insights.map((ins, i) => (
+            <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+              <span style={{ flexShrink: 0, width: 22, height: 22, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#08121f", background: SEV[ins.severity].c }}>{SEV[ins.severity].i}</span>
+              <div>
+                <div style={{ fontSize: 14, color: C.text }}>{ins.title}</div>
+                {ins.action && <div style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>→ {ins.action}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      {/* Two-up: engagement splits + drop-off */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14, marginTop: 12 }}>
+        <div>
+          <H2>Engagement</H2>
+          <Panel>
+            <div style={{ fontSize: 12, color: C.dim, marginBottom: 6 }}>By mode</div>
+            <BarRow label="Vs bots" value={n("mode:bots")} max={Math.max(1, n("mode:bots"), n("mode:local"), n("mode:network"))} color={C.cyan} />
+            <BarRow label="Local" value={n("mode:local")} max={Math.max(1, n("mode:bots"), n("mode:local"), n("mode:network"))} color={C.cyan} />
+            <BarRow label="Network" value={n("mode:network")} max={Math.max(1, n("mode:bots"), n("mode:local"), n("mode:network"))} color={C.cyan} />
+            <div style={{ fontSize: 12, color: C.dim, margin: "12px 0 6px" }}>By competition</div>
+            <BarRow label="Prem" value={n("variant:pl")} max={Math.max(1, n("variant:pl"), n("variant:wc"))} color={C.green} />
+            <BarRow label="World Cup" value={n("variant:wc")} max={Math.max(1, n("variant:pl"), n("variant:wc"))} color={C.green} />
+            <div style={{ fontSize: 12, color: C.dim, margin: "12px 0 6px" }}>By difficulty</div>
+            <BarRow label="Rookie" value={n("diff:rookie")} max={Math.max(1, n("diff:rookie"), n("diff:decent"), n("diff:brutal"))} color={C.amber} />
+            <BarRow label="Decent" value={n("diff:decent")} max={Math.max(1, n("diff:rookie"), n("diff:decent"), n("diff:brutal"))} color={C.amber} />
+            <BarRow label="Brutal" value={n("diff:brutal")} max={Math.max(1, n("diff:rookie"), n("diff:decent"), n("diff:brutal"))} color={C.amber} />
+          </Panel>
+        </div>
+        <div>
+          <H2>Difficulty &amp; drop-off</H2>
+          <Panel>
+            <div style={{ fontSize: 12, color: C.dim, marginBottom: 8 }}>Eliminations by round {elimTotal ? `(${elimTotal} total)` : ""}</div>
+            {elims.length ? elims.map((e) => {
+              const pct = elimTotal ? Math.round((e.count / elimTotal) * 100) : 0;
+              const hot = e.count / elimMax > 0.66;
+              return <BarRow key={e.round} label={`Round ${e.round}`} value={e.count} max={elimMax} color={hot ? C.red : C.violet} />;
+            }) : <div style={{ color: C.dim, fontSize: 13 }}>No eliminations recorded yet.</div>}
+            <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>Tall red bars are difficulty bottlenecks. Avg elimination round: <b style={{ color: C.text }}>{avgRound}</b>.</div>
+          </Panel>
+        </div>
+      </div>
+
+      {/* Feedback & sentiment */}
+      <H2>Feedback &amp; sentiment</H2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Sentiment ({fb.total} comments)</div>
+          <div style={{ display: "flex", height: 14, borderRadius: 7, overflow: "hidden", background: C.card2 }}>
+            <div style={{ width: `${fb.positivePct}%`, background: C.green }} />
+            <div style={{ width: `${fb.neutralPct}%`, background: C.dim }} />
+            <div style={{ width: `${fb.negativePct}%`, background: C.red }} />
+          </div>
+          <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 12, color: C.muted }}>
+            <span style={{ color: C.green }}>● {fb.positivePct}% positive</span>
+            <span>● {fb.neutralPct}% neutral</span>
+            <span style={{ color: C.red }}>● {fb.negativePct}% negative</span>
+          </div>
+          <div style={{ fontSize: 12, color: C.dim, margin: "16px 0 6px" }}>Categories</div>
+          {Object.entries(fb.categories).sort((a, b) => b[1] - a[1]).map(([cat, v]) => (
+            <BarRow key={cat} label={cat} value={v} max={Math.max(1, ...Object.values(fb.categories))} color={C.violet} />
+          ))}
+          {emails.length > 0 && (
+            <>
+              <div style={{ fontSize: 12, color: C.dim, margin: "16px 0 6px" }}>📧 Marketing list ({emails.length}) — tap to copy</div>
+              <div style={{ fontSize: 12.5, color: C.text, userSelect: "all", wordBreak: "break-all", lineHeight: 1.7 }}>{emails.join(", ")}</div>
+            </>
+          )}
+        </Panel>
+        <Panel>
+          <div style={{ fontSize: 12, color: C.dim, marginBottom: 10 }}>Recent comments</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 460, overflowY: "auto" }}>
+            {items.length === 0 && <div style={{ color: C.dim, fontSize: 13 }}>No feedback yet.</div>}
+            {items.slice(0, 40).map((f) => {
+              const s = classify(f); const m = TYPE_META[f.type];
+              return (
+                <div key={f.id} style={{ background: C.card2, border: `1px solid ${C.line}`, borderRadius: 12, padding: 12 }}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: m.color, textTransform: "uppercase", letterSpacing: "0.05em" }}>{m.emoji} {m.label}</span>
+                    <span style={{ fontSize: 10, fontWeight: 800, color: "#08121f", background: SENT[s.sentiment], borderRadius: 5, padding: "1px 6px", textTransform: "uppercase" }}>{s.sentiment}</span>
+                    <span style={{ fontSize: 11, color: C.dim }}>· {s.category}</span>
+                    {f.variant && <span style={{ fontSize: 11, color: C.dim }}>· {f.variant}</span>}
+                    <span style={{ fontSize: 11, color: C.dim, marginLeft: "auto" }}>{new Date(f.ts).toLocaleDateString()}</span>
+                  </div>
+                  <div style={{ fontSize: 14, color: C.text, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{f.message}</div>
+                  <div style={{ display: "flex", gap: 12, marginTop: 6, fontSize: 12, color: C.muted, flexWrap: "wrap" }}>
+                    {(f.name || f.contact) && <span>👤 {f.name || f.contact}</span>}
+                    {f.email && <span>✉️ {f.email}{f.emailConsent ? <span style={{ color: C.green }}> ✓</span> : ""}</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      </div>
+
+      <p style={{ marginTop: 28, fontSize: 11, color: C.dim }}>
+        Phase 1 (live). Question-level quality, retention cohorts, Elo and LLM sentiment are designed in <code>docs/ANALYTICS.md</code> and need a question bank / event warehouse / accounts.
+      </p>
     </Gate>
   );
 }

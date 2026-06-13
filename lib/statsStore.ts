@@ -1,14 +1,23 @@
-// statsStore.ts — server-side play-stat counters in Vercel KV / Upstash Redis
-// (same store as feedback). Atomic HINCRBY per event; falls back to in-memory
-// when KV isn't configured. Mirrors feedbackStore's connection approach.
+// statsStore.ts — play-stat aggregates in Vercel KV / Upstash Redis.
+//   stats            HASH   field -> count  (lifetime counters)
+//   daily:<field>    HASH   YYYY-MM-DD -> count  (trend series)
+//   dau|wau|mau:<k>  SET    device ids (TTL)     -> SCARD = active users
+// Atomic HINCRBY / SADD; falls back to an in-memory shim when KV isn't set up.
 const REST_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const REST_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const KEY = "stats";
-const mem: Record<string, number> = {};
 
-export function statsConfigured(): boolean {
-  return !!(REST_URL && REST_TOKEN);
-}
+// Fields that also get a per-day series for trends/sparklines.
+const DAILY = new Set([
+  "visit", "games_started", "games_completed",
+  "answers_correct", "answers_wrong", "answers_timeout",
+  "killer_taken", "killer_won", "share_clicked",
+]);
+
+export function statsConfigured(): boolean { return !!(REST_URL && REST_TOKEN); }
+
+// ── in-memory fallback (dev / no KV) ──────────────────────────────────────────
+const memH: Record<string, Record<string, number>> = {};
+const memS: Record<string, Set<string>> = {};
 
 async function kv(cmd: (string | number)[]): Promise<unknown> {
   const r = await fetch(REST_URL as string, {
@@ -21,20 +30,76 @@ async function kv(cmd: (string | number)[]): Promise<unknown> {
   return (await r.json()).result;
 }
 
-export async function bumpStats(fields: string[]): Promise<void> {
-  if (!fields.length) return;
-  if (!statsConfigured()) { for (const f of fields) mem[f] = (mem[f] || 0) + 1; return; }
-  await Promise.all(fields.map((f) => kv(["HINCRBY", KEY, f, 1])));
+function hincr(key: string, field: string) {
+  if (!statsConfigured()) { (memH[key] ??= {})[field] = ((memH[key]?.[field]) || 0) + 1; return Promise.resolve(); }
+  return kv(["HINCRBY", key, field, 1]);
+}
+function sadd(key: string, member: string, ttl: number) {
+  if (!statsConfigured()) { (memS[key] ??= new Set()).add(member); return Promise.resolve(); }
+  return Promise.all([kv(["SADD", key, member]), kv(["EXPIRE", key, ttl])]);
+}
+
+export function dayKey(d = new Date()): string { return d.toISOString().slice(0, 10); }
+export function monthKey(d = new Date()): string { return d.toISOString().slice(0, 7); }
+export function weekKey(d = new Date()): string {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const wk = Math.ceil((((t.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(wk).padStart(2, "0")}`;
+}
+
+// ── ingest ───────────────────────────────────────────────────────────────────
+export async function record(fields: string[], uid?: string): Promise<void> {
+  const today = dayKey();
+  const ops: Promise<unknown>[] = [];
+  for (const f of fields) {
+    ops.push(hincr("stats", f));
+    if (DAILY.has(f)) ops.push(hincr(`daily:${f}`, today));
+  }
+  if (uid && fields.includes("visit")) {
+    ops.push(sadd(`dau:${today}`, uid, 60 * 60 * 24 * 3));
+    ops.push(sadd(`wau:${weekKey()}`, uid, 60 * 60 * 24 * 14));
+    ops.push(sadd(`mau:${monthKey()}`, uid, 60 * 60 * 24 * 45));
+  }
+  await Promise.all(ops);
+}
+
+// ── reads ────────────────────────────────────────────────────────────────────
+function asObj(res: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (Array.isArray(res)) for (let i = 0; i < res.length; i += 2) out[String(res[i])] = Number(res[i + 1]) || 0;
+  else if (res && typeof res === "object") for (const [k, v] of Object.entries(res as Record<string, unknown>)) out[k] = Number(v) || 0;
+  return out;
 }
 
 export async function getStats(): Promise<Record<string, number>> {
-  if (!statsConfigured()) return { ...mem };
-  const res = await kv(["HGETALL", KEY]);
-  const out: Record<string, number> = {};
-  if (Array.isArray(res)) {
-    for (let i = 0; i < res.length; i += 2) out[String(res[i])] = Number(res[i + 1]) || 0;
-  } else if (res && typeof res === "object") {
-    for (const [k, v] of Object.entries(res as Record<string, unknown>)) out[k] = Number(v) || 0;
+  if (!statsConfigured()) return { ...(memH["stats"] || {}) };
+  return asObj(await kv(["HGETALL", "stats"]));
+}
+
+/** Daily counts for a metric, last `days` days, oldest→newest. */
+export async function getSeries(metric: string, days = 14): Promise<{ date: string; value: number }[]> {
+  const map = statsConfigured() ? asObj(await kv(["HGETALL", `daily:${metric}`])) : (memH[`daily:${metric}`] || {});
+  const out: { date: string; value: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(); d.setUTCDate(d.getUTCDate() - i);
+    const k = dayKey(d);
+    out.push({ date: k, value: map[k] || 0 });
   }
   return out;
+}
+
+async function scard(key: string): Promise<number> {
+  if (!statsConfigured()) return memS[key]?.size || 0;
+  return Number(await kv(["SCARD", key])) || 0;
+}
+
+export async function getActive(): Promise<{ dau: number; dauPrev: number; wau: number; mau: number }> {
+  const yest = new Date(); yest.setUTCDate(yest.getUTCDate() - 1);
+  const [dau, dauPrev, wau, mau] = await Promise.all([
+    scard(`dau:${dayKey()}`), scard(`dau:${dayKey(yest)}`),
+    scard(`wau:${weekKey()}`), scard(`mau:${monthKey()}`),
+  ]);
+  return { dau, dauPrev, wau, mau };
 }
