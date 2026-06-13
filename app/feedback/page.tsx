@@ -126,6 +126,15 @@ export default function FeedbackPage() {
             </button>
           </>
         )}
+
+        {/* Support link — always available at the bottom */}
+        <div className="flex justify-center mt-10">
+          <a href="https://ko-fi.com/borkylabs" target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-1.5 rounded-full font-body"
+            style={{ height: 38, padding: "0 18px", background: "transparent", border: "1px solid rgba(255,255,255,0.12)", color: "var(--text2)", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
+            ☕ Support Borky Labs
+          </a>
+        </div>
       </div>
     </div>
   );

@@ -141,9 +141,21 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
             </Field>
 
             <Field label="AI players">
-              <div className="flex items-center gap-3">
-                <Stepper value={localBots} min={0} max={8 - names.length} onChange={setLocalBots} />
-                <p className="font-body text-sm" style={{ color: "var(--text2)" }}>{names.length + localBots} in total{localBots > 0 ? " (incl. bots)" : ""}</p>
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: localBots }).map((_, i) => (
+                  <div key={i} className="flex items-center justify-between rounded-xl px-4 py-3"
+                    style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}>
+                    <span className="font-body font-semibold text-sm" style={{ color: "var(--text)" }}>🤖 Bot player {i + 1}</span>
+                    <button onClick={() => setLocalBots((b) => Math.max(0, b - 1))}
+                      className="w-6 h-6 rounded-full flex items-center justify-center font-body text-xs"
+                      style={{ background: "var(--line)", color: "var(--text2)" }}>✕</button>
+                  </div>
+                ))}
+                <button onClick={() => setLocalBots((b) => b + 1)} disabled={names.length + localBots >= 8}
+                  className="btn-press self-start rounded-xl px-4 py-2.5 font-body font-bold text-sm"
+                  style={{ background: names.length + localBots >= 8 ? "var(--card)" : "var(--card-2)", border: "1px solid var(--line)", color: names.length + localBots >= 8 ? "var(--text3)" : "var(--accent)", opacity: names.length + localBots >= 8 ? 0.5 : 1 }}>
+                  + Bot Player 🤖
+                </button>
               </div>
             </Field>
 

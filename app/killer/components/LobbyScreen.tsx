@@ -274,7 +274,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
         <button onClick={addBot} disabled={store.players.length >= 8}
           className="btn-press flex-shrink-0 rounded-xl px-3 py-2 font-body font-bold text-xs"
           style={{ background: store.players.length >= 8 ? "var(--card)" : "var(--card-2)", border: "1px solid var(--line)", color: store.players.length >= 8 ? "var(--text3)" : "var(--accent)", opacity: store.players.length >= 8 ? 0.5 : 1 }}>
-          + Add AI 🤖
+          + Bot Player 🤖
         </button>
       </div>
 

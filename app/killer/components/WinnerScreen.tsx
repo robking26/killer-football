@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { KillerPlayer } from "@/lib/killerStore";
+import { KillerPlayer, useKillerStore } from "@/lib/killerStore";
+import { shareLink } from "@/lib/track";
 import confetti from "canvas-confetti";
 
 interface Props {
@@ -13,6 +14,16 @@ interface Props {
 
 export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: Props) {
   const fired = useRef(false);
+  const isWC = useKillerStore((s) => s.gameVariant) === "wc";
+  const from = isWC ? "worldcup" : "prem";
+
+  const shareWin = () => {
+    if (typeof window === "undefined") return;
+    const origin = window.location.origin;
+    const url = isWC ? `${origin}/worldcup` : `${origin}/`;
+    const game = isWC ? "World Cup Killer" : "Prem Killer";
+    shareLink({ url, tag: "win", title: game, text: `${winner.name} just won ${game}! 🏆 Think you can survive? Play now:` });
+  };
 
   useEffect(() => {
     if (fired.current) return;
@@ -143,6 +154,23 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: P
         >
           Play Again ⚽
         </motion.button>
+
+        {/* Share + leave a comment */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }}
+          className="w-full max-w-sm flex gap-3 mt-3"
+        >
+          <button onClick={shareWin}
+            className="btn-press flex-1 py-3.5 rounded-2xl font-body font-bold text-sm flex items-center justify-center gap-2"
+            style={{ background: "var(--card)", border: "1px solid var(--line)", color: "#fff" }}>
+            📲 Share
+          </button>
+          <a href={`/feedback?from=${from}`}
+            className="btn-press flex-1 py-3.5 rounded-2xl font-body font-bold text-sm flex items-center justify-center gap-2"
+            style={{ background: "var(--card)", border: "1px solid var(--line)", color: "#fff", textDecoration: "none" }}>
+            💬 Comment
+          </a>
+        </motion.div>
 
         {onExit && (
           <motion.button
