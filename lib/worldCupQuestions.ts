@@ -62,12 +62,20 @@ const ERA_OLD: Pred = (p) => p.tournaments.some((y) => y < 1986);
 
 interface Ctx { years: number[]; era: Pred }
 
+// "at least N" (scorers) or "fewer than N" goals. The "fewer than" side now
+// includes non-scorers and keepers (0 WC goals) — anyone who played at a World
+// Cup with fewer than N goals counts, so Lloris/Raya are valid answers.
 function tuneGoals(db: WCPlayer[], base: Pred[], lo: number, hi: number): { c: Pred; desc: string } | null {
-  const over = Math.random() < 0.45;
+  const over = Math.random() < 0.5;
   for (const t of shuffle(GOAL_T)) {
-    const c: Pred = over ? (p) => p.wcGoals >= t : (p) => p.wcGoals < t && p.wcGoals > 0;
+    const c: Pred = over ? (p) => p.wcGoals >= t : (p) => p.wcGoals < t;
     const n = count(db, [...base, c]);
-    if (n >= lo && n <= hi) return { c, desc: `${over ? "over" : "under"} ${t} World Cup goal${t > 1 ? "s" : ""}` };
+    if (n >= lo && n <= hi) {
+      const desc = over
+        ? `at least ${t} World Cup goal${t > 1 ? "s" : ""}`
+        : t === 1 ? "no World Cup goals" : `fewer than ${t} World Cup goals`;
+      return { c, desc };
+    }
   }
   return null;
 }
@@ -115,7 +123,7 @@ const t_count_country: Tmpl = (db, lo, hi, x) => {
   return null;
 };
 const t_champion_goals: Tmpl = (db, lo, hi, x) => {
-  for (let k = 0; k < 14; k++) { const c = pickCountry(Math.random() < 0.6); for (const t of shuffle([1,2,3,5])) { const cs = [cCountry(c), cChamp, (p: WCPlayer) => p.wcGoals >= t, x.era]; const n = count(db, cs); if (n >= lo && n <= hi) return { description: `Name a World Cup winner from ${c} with over ${t} World Cup goal${t > 1 ? "s" : ""}`, cs }; } }
+  for (let k = 0; k < 14; k++) { const c = pickCountry(Math.random() < 0.6); for (const t of shuffle([1,2,3,5])) { const cs = [cCountry(c), cChamp, (p: WCPlayer) => p.wcGoals >= t, x.era]; const n = count(db, cs); if (n >= lo && n <= hi) return { description: `Name a World Cup winner from ${c} with at least ${t} World Cup goal${t > 1 ? "s" : ""}`, cs }; } }
   return null;
 };
 const t_scored_two_years: Tmpl = (db, lo, hi, x) => {
