@@ -1,3 +1,17 @@
+export interface PlayerSeason {
+  season: string;
+  club: string;
+  appearances: number;
+  starts?: number;
+  minutes?: number;
+  goals: number;
+  assists: number;
+  yellowCards: number;
+  redCards: number;
+  penaltiesScored?: number;
+  penaltiesAttempted?: number;
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -11,8 +25,9 @@ export interface Player {
   plSeasons: number;
   clubs: string[];
   clubApps: Record<string, number>;
-  seasons: string[];
-  internationalCaps: number;
+  bornYear?: number;
+  seasons?: PlayerSeason[]; // full per-season breakdown (rich dataset only)
+  internationalCaps?: number; // not present in the current dataset
 }
 
 // FIFA World Cup player (public/data/worldcup.json). Carries a `nationality`
