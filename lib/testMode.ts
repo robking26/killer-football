@@ -10,7 +10,7 @@ import { resetQuestionHistory } from "./killerQuestions";
 import { resetWorldCupHistory } from "./worldCupQuestions";
 import { getVariant } from "./gameVariant";
 import { Difficulty } from "./difficulty";
-import { track } from "./track";
+import { track, markBotPlayer } from "./track";
 import { doBeginTurn, pickKillerArmRound } from "./gameLogic";
 
 const BOT_NAMES = [
@@ -137,6 +137,7 @@ export function makeBots(n: number, startIndex = 1): KillerPlayer[] {
  */
 export function startTestGame(cfg: TestConfig, killerArmRound?: number): void {
   const spectate = cfg.humanName.trim() === "";
+  if (!spectate) markBotPlayer(); // a real user is playing vs bots
   const bots = makeBots(cfg.botCount);
   const human = mkPlayer("you", cfg.humanName.trim() || "You", true);
   const players = spectate ? bots : [human, ...bots];

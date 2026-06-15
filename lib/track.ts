@@ -108,3 +108,59 @@ export function trackQuestion(q: TrackQuestion): void {
   if (typeof window === "undefined" || !q.text) return;
   post({ q: { id: questionId(q.text), text: q.text.slice(0, 160), difficulty: q.difficulty, variant: q.variant, outcome: q.outcome, ms: q.ms, elim: q.elim }, ...identity() });
 }
+
+// ── Growth funnel ─────────────────────────────────────────────────────────────
+// Per-device journey flags (localStorage) power the conversion metrics on the
+// growth dashboard. Anonymous; improves once accounts land (identity bridge).
+function lsGet(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
+
+// Records `field` once per device the first time the user reaches a milestone.
+function markOnce(flag: string, field: string): void {
+  if (typeof window === "undefined" || lsGet(flag)) return;
+  lsSet(flag, "1");
+  track([field]);
+}
+// On conversion: if the user previously hit `haveFlag` and hasn't converted, count it once.
+function convertOnce(haveFlag: string, doneFlag: string, field: string): void {
+  if (typeof window === "undefined" || !lsGet(haveFlag) || lsGet(doneFlag)) return;
+  lsSet(doneFlag, "1");
+  track([field]);
+}
+
+export const markBotPlayer = () => markOnce("fk:botplayer", "g_botplayer");
+export const markWinner = () => markOnce("fk:winner", "g_winner");
+export const markKillerWin = () => markOnce("fk:killerwin", "g_killerwin");
+export const markJoiner = () => markOnce("fk:joiner", "g_joiner");
+
+// A room was created — count it, plus any pending journey conversions.
+export function trackRoomCreated(): void {
+  if (typeof window === "undefined") return;
+  track(["room_created"]);
+  convertOnce("fk:botplayer", "fk:bot_room", "g_bot_room");
+  convertOnce("fk:winner", "fk:winner_room", "g_winner_room");
+  convertOnce("fk:killerwin", "fk:killer_room", "g_killer_room");
+  convertOnce("fk:joiner", "fk:joiner_room", "g_joiner_room");
+}
+
+// Network room size (human players) at game start — feeds avg players/room.
+export function trackRoomSize(humans: number): void {
+  if (typeof window === "undefined") return;
+  track([`room_size:${Math.max(1, Math.min(8, humans | 0))}`]);
+}
+
+// First answer this page-load (activation): visitor → first answer submitted.
+let firstAnswerSent = false;
+export function trackFirstAnswer(): void {
+  if (typeof window === "undefined" || firstAnswerSent) return;
+  firstAnswerSent = true;
+  track(["first_answer"]);
+}
+
+// Session length bucket, sent on page hide.
+export function trackSessionEnd(startMs: number): void {
+  if (typeof window === "undefined") return;
+  const m = (Date.now() - startMs) / 60000;
+  const b = m < 1 ? "u1" : m < 3 ? "1_3" : m < 5 ? "3_5" : m < 10 ? "5_10" : "10p";
+  track([`sess:${b}`]);
+}

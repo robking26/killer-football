@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore, KillerPlayer } from "@/lib/killerStore";
 import { connectRoom, send, isConfigured } from "@/lib/realtime";
-import { initBindings } from "@/lib/gameLogic";
+import { initBindings, resetRoomJoinTracking } from "@/lib/gameLogic";
 import { EVENTS } from "@/lib/pusherClient";
 import { primeHaptics } from "@/lib/haptics";
 import PlayerAvatar from "./PlayerAvatar";
@@ -13,7 +13,7 @@ import DifficultyPicker from "./DifficultyPicker";
 import { Difficulty } from "@/lib/difficulty";
 import { GameVariant, getVariant } from "@/lib/gameVariant";
 import { makeBots } from "@/lib/testMode";
-import { trackShareTag } from "@/lib/track";
+import { trackShareTag, trackRoomCreated, markJoiner } from "@/lib/track";
 
 interface Props {
   onGameStart: () => void;
@@ -84,6 +84,8 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
     };
 
     useKillerStore.setState({ roomCode: code, myPlayerId: playerId, isHost: true, players: [hostPlayer], difficulty });
+    resetRoomJoinTracking();
+    trackRoomCreated();
 
     if (isConfigured()) {
       const ok = await connectRoom(code);
@@ -125,6 +127,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
 
     initBindings();
     send(EVENTS.PLAYER_JOIN, { playerId, name });
+    markJoiner();
 
     setConnecting(false);
     useKillerStore.setState({ phase: "lobby" });

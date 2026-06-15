@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { record, recordQuestion, QEvent } from "@/lib/statsStore";
 
 // Only known counter fields may be incremented (this endpoint is public).
-const OK = /^(visit|games_started|games_completed|answers_correct|answers_wrong|answers_timeout|killer_taken|killer_won|share_clicked|share_completed|share_src:[a-z]{1,8}|share_done:[a-z]{1,8}|elim_play_again|elim_play_on|elim_round:(1[0-5]|[1-9])|mode:(local|bots|network)|variant:(pl|wc)|diff:(rookie|decent|brutal))$/;
+const OK = /^(visit|games_started|games_completed|answers_correct|answers_wrong|answers_timeout|killer_taken|killer_won|share_clicked|share_completed|share_src:[a-z]{1,8}|share_done:[a-z]{1,8}|elim_play_again|elim_play_on|elim_round:(1[0-5]|[1-9])|mode:(local|bots|network)|variant:(pl|wc)|diff:(rookie|decent|brutal)|room_created|room_joined|room_size:[1-8]|first_answer|g_(botplayer|bot_room|winner|winner_room|killerwin|killer_room|joiner|joiner_room)|sess:(u1|1_3|3_5|5_10|10p))$/;
 
 function device(ua: string): string {
   if (/ipad|tablet/i.test(ua)) return "tablet";

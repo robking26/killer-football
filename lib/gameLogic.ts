@@ -6,7 +6,7 @@ import { generateQuestion, generateEightBall, validateAnswer, matchAnswer, reset
 import { generateWorldCupQuestion } from "./worldCupQuestions";
 import { getVariant, setVariant, GameVariant } from "./gameVariant";
 import { Difficulty, effectiveRound } from "./difficulty";
-import { track, trackQuestion } from "./track";
+import { track, trackQuestion, trackRoomSize } from "./track";
 
 // Bot player ids are prefixed "bot-" (see testMode.ts). Inlined here rather than
 // imported to avoid a circular dependency with testMode.
@@ -463,7 +463,12 @@ export function doStartGame() {
   });
   send(EVENTS.ORDER_REVEAL, { order, players: s.players, variant: getVariant(), killerArmRound, difficulty: s.difficulty });
   track(["games_started", "mode:network", `variant:${getVariant()}`, `diff:${s.difficulty}`]);
+  trackRoomSize(s.players.filter((p) => !p.id.startsWith("bot-")).length); // human players in the room
 }
+
+// Reset per-room "had a join" tracking when the host opens a new room.
+let roomJoinTracked = false;
+export function resetRoomJoinTracking() { roomJoinTracked = false; }
 
 // ── Called when the order reveal animation finishes (all devices) ─────────────
 export function doOrderRevealDone() {
@@ -600,6 +605,7 @@ export function initBindings() {
     }];
     useKillerStore.setState({ players: updated });
     send(EVENTS.GAME_STATE, { players: updated, variant: getVariant() });
+    if (!roomJoinTracked) { roomJoinTracked = true; track(["room_joined"]); } // room got ≥1 join
   });
 
   // ── GAME_STATE — clients sync the canonical player list + variant ──────────

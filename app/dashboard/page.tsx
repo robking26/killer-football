@@ -3,6 +3,7 @@ import { getStats, getActive, getSeries, getQuestions, getRetention, QStat } fro
 import { aggregateFeedback, classify, computeInsights, healthScore, Insight } from "@/lib/insights";
 import { dataReadiness, generatedIdeas, userIdeas, GeneratedIdea, UserIdea } from "@/lib/ideas";
 import { forecast, milestones, ladderAbove, virality, projReadiness, Forecast, Milestone } from "@/lib/projections";
+import { computeGrowth, GrowthTarget } from "@/lib/growth";
 import RefreshButton from "./RefreshButton";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +73,23 @@ function Tab({ href, label, active }: { href: string; label: string; active: boo
   return (
     <a href={href} style={{ textDecoration: "none", padding: "10px 14px", fontSize: 14, fontWeight: 800,
       color: active ? C.text : C.muted, borderBottom: `2px solid ${active ? C.cyan : "transparent"}`, marginBottom: -1 }}>{label}</a>
+  );
+}
+
+function TargetRow({ t, last }: { t: GrowthTarget; last: boolean }) {
+  const col = t.ratio === null ? C.dim : t.ok ? C.green : t.close ? C.amber : C.red;
+  return (
+    <div style={{ padding: "10px 0", borderBottom: last ? "none" : `1px solid ${C.line}` }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+        <span style={{ fontSize: 13.5, color: C.text }}>{t.label}</span>
+        <span style={{ fontSize: 13, fontWeight: 800, color: col, whiteSpace: "nowrap" }}>
+          {t.current} <span style={{ color: C.dim, fontWeight: 600 }}>/ {t.targetText}</span>
+        </span>
+      </div>
+      <div style={{ height: 6, background: C.card2, borderRadius: 4, overflow: "hidden", marginTop: 7 }}>
+        <div style={{ height: "100%", width: `${t.pct}%`, background: col }} />
+      </div>
+    </div>
   );
 }
 
@@ -273,6 +291,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // Ship-next backlog: user wishes + analytics-generated hypotheses.
   const isIdeas = tab === "ideas";
   const isForecast = tab === "forecast";
+  const isGrowth = tab === "growth";
   const readiness = dataReadiness(stats, items.length);
   const genIdeas = generatedIdeas(stats, fb, questions);
   const usrIdeas = userIdeas(items);
@@ -288,6 +307,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const visitTotal = n("visit");
   const visitMilestones = milestones(visitTotal, fVisits.perDay, ladderAbove(visitTotal));
   const viral = virality(stats);
+  const growth = computeGrowth(stats, retention, viral.kFactor);
 
   return (
     <Gate>
@@ -318,12 +338,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       {/* Tabs */}
       <div style={{ display: "flex", gap: 8, marginTop: 22, borderBottom: `1px solid ${C.line}` }}>
-        <Tab href={tabHref()} label="Overview" active={!isIdeas && !isForecast} />
+        <Tab href={tabHref()} label="Overview" active={!isIdeas && !isForecast && !isGrowth} />
+        <Tab href={tabHref("growth")} label="🎯 Growth targets" active={isGrowth} />
         <Tab href={tabHref("forecast")} label="📈 Projections" active={isForecast} />
         <Tab href={tabHref("ideas")} label={`🚀 Ship next${genIdeas.length + usrIdeas.length ? ` · ${genIdeas.length + usrIdeas.length}` : ""}`} active={isIdeas} />
       </div>
 
-      {!isIdeas && !isForecast && <>
+      {!isIdeas && !isForecast && !isGrowth && <>
       {/* KPI grid */}
       <H2>Key metrics</H2>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
@@ -546,6 +567,39 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div style={{ fontSize: 11, color: C.dim, marginTop: 12, lineHeight: 1.5 }}>Country &amp; device are read server-side from request headers on each visit — works on Vercel Hobby without the Analytics API. Vercel&apos;s own Web Analytics also runs (enable in the Vercel dashboard) for the full geo/UTM breakdown.</div>
         </Panel>
       </div>
+      </>}
+
+      {isGrowth && <>
+        {/* North Star */}
+        <H2>⭐ North Star metric</H2>
+        <Panel>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{growth.northStar.label}</div>
+              <div style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>Target {growth.northStar.targetText}</div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 40, fontWeight: 900, lineHeight: 1, color: growth.northStar.ok ? C.green : growth.northStar.close ? C.amber : growth.northStar.ratio === null ? C.dim : C.red }}>{growth.northStar.current}</div>
+            </div>
+          </div>
+          <div style={{ height: 8, background: C.card2, borderRadius: 5, overflow: "hidden", marginTop: 12 }}>
+            <div style={{ height: "100%", width: `${growth.northStar.pct}%`, background: growth.northStar.ok ? C.green : growth.northStar.close ? C.amber : C.red }} />
+          </div>
+        </Panel>
+
+        {growth.groups.map((g) => (
+          <div key={g.title}>
+            <H2>{g.title}</H2>
+            <Panel>
+              {g.targets.map((t, i) => <TargetRow key={t.label} t={t} last={i === g.targets.length - 1} />)}
+            </Panel>
+          </div>
+        ))}
+
+        <p style={{ marginTop: 22, fontSize: 11, color: C.dim, lineHeight: 1.6 }}>
+          ● green = on/above target · ● amber = within 80% · ● red = below · — = not enough data yet.
+          Conversion metrics (bot/winner/killer/joiner → room) use anonymous per-device journeys and will sharpen once accounts ship. Bounce rate is a proxy (visitors who didn&apos;t start a game).
+        </p>
       </>}
 
       {isForecast && <>

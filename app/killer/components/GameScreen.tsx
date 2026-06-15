@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
 import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall, onRoundReveal, RoundReveal } from "@/lib/gameLogic";
+import { trackFirstAnswer, markKillerWin } from "@/lib/track";
 import { hapticSuccess, hapticWrong, hapticEliminated, hapticKillerWin, hapticKillerIntro } from "@/lib/haptics";
 import { useWakeLock } from "@/lib/useWakeLock";
 import PlayerTray from "./PlayerTray";
@@ -112,6 +113,8 @@ export default function GameScreen() {
       else if (r.correct) hapticSuccess();
       else hapticWrong();
       const s = useKillerStore.getState();
+      // Growth: this device landed a Killer answer (local, or it was my turn).
+      if (r.isKiller && r.correct && (s.localMode || r.playerId === s.myPlayerId)) markKillerWin();
       const nextId = nextInOrder(s.turnOrder, s.players, s.activePlayerId);
       // At the end of a round we don't tee up the next player — the answer
       // reveal shows first, then the next round's first player.
@@ -137,6 +140,7 @@ export default function GameScreen() {
   // Submit an answer (free text or a tapped suggestion).
   const submit = useCallback((name: string) => {
     if (!isMyTurn || !store.turnActive || !name.trim()) return;
+    trackFirstAnswer();
     store.setInput("");
     sendAnswer(name.trim());
   }, [isMyTurn, store.turnActive]);

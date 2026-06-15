@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { KillerPlayer, useKillerStore } from "@/lib/killerStore";
-import { shareLink } from "@/lib/track";
+import { shareLink, markWinner } from "@/lib/track";
 import confetti from "canvas-confetti";
 
 interface Props {
@@ -16,6 +16,12 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: P
   const fired = useRef(false);
   const isWC = useKillerStore((s) => s.gameVariant) === "wc";
   const from = isWC ? "worldcup" : "prem";
+
+  // Growth: count this device as a winner (local mode or when I'm the winner).
+  useEffect(() => {
+    const me = useKillerStore.getState();
+    if (me.localMode || winner.id === me.myPlayerId) markWinner();
+  }, [winner.id]);
 
   const shareWin = () => {
     if (typeof window === "undefined") return;
