@@ -5,8 +5,8 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useKillerStore } from "@/lib/killerStore";
-import { loadPlayers, loadWorldCup } from "@/lib/players";
-import { setVariant, GameVariant } from "@/lib/gameVariant";
+import { loadForVariant } from "@/lib/players";
+import { setVariant, GameVariant, VARIANT_META } from "@/lib/gameVariant";
 import { doOrderRevealDone, pauseGame, resumeGame } from "@/lib/gameLogic";
 import { startTestGame, startLocalGame, startKillerTest } from "@/lib/testMode";
 import { primeHaptics } from "@/lib/haptics";
@@ -22,8 +22,9 @@ import { Difficulty, botSkillFor } from "@/lib/difficulty";
 
 export default function ModeRunner({ variant, mode }: { variant: GameVariant; mode: "local" | "bots" }) {
   const router = useRouter();
-  const isWC = variant === "wc";
-  const home = isWC ? "/worldcup" : "/prem";
+  const meta = VARIANT_META[variant];
+  const home = meta.home;
+  const themeClass = meta.theme;
 
   const [dbReady, setDbReady] = useState(false);
   const [started, setStarted] = useState(false);
@@ -68,8 +69,8 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
     setVariant(variant);
     useKillerStore.setState({ gameVariant: variant });
     setDbReady(false);
-    (isWC ? loadWorldCup() : loadPlayers()).then(() => setDbReady(true)).catch((e) => console.error("[ModeRunner DB]", e));
-  }, [variant, isWC]);
+    loadForVariant(variant).then(() => setDbReady(true)).catch((e) => console.error("[ModeRunner DB]", e));
+  }, [variant]);
 
   // Killer-Question quick test (?killer=1): auto-launch as soon as the DB is ready.
   useEffect(() => { setKillerFlag(new URLSearchParams(window.location.search).get("killer") === "1"); }, []);
@@ -102,7 +103,7 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   // ── Live game ───────────────────────────────────────────────────────────────
   if (playing) {
     return (
-      <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", display: "flex", flexDirection: "column", position: "relative", background: "var(--app-bg)" }}>
+      <div className={themeClass} style={{ height: "100dvh", display: "flex", flexDirection: "column", position: "relative", background: "var(--app-bg)" }}>
         {hasBots && <BotDriver skill={botSkillFor(difficulty)} />}
         {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
         {phase === "playing" && <GameScreen />}
@@ -114,10 +115,12 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
 
   // ── Setup ─────────────────────────────────────────────────────────────────────
   return (
-    <div className={isWC ? "theme-wc" : ""} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
+    <div className={themeClass} style={{ height: "100dvh", overflowY: "auto", background: "var(--app-bg)", position: "relative" }}>
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
-        background: isWC
+        background: variant === "wc"
           ? "radial-gradient(680px circle at 88% 4%, rgba(45,108,255,0.20), transparent 58%), radial-gradient(560px circle at 4% 98%, rgba(46,230,166,0.16), transparent 60%)"
+          : variant === "cl"
+          ? "radial-gradient(680px circle at 88% 4%, rgba(58,99,255,0.22), transparent 58%), radial-gradient(560px circle at 4% 98%, rgba(255,255,255,0.06), transparent 60%)"
           : "radial-gradient(620px circle at 88% 2%, rgba(4,245,255,0.16), transparent 56%), radial-gradient(580px circle at 4% 96%, rgba(139,92,246,0.22), transparent 60%)" }} />
 
       <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-5 relative">

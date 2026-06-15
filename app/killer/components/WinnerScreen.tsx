@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { KillerPlayer, useKillerStore } from "@/lib/killerStore";
+import { VARIANT_META } from "@/lib/gameVariant";
 import { shareLink, markWinner } from "@/lib/track";
 import confetti from "canvas-confetti";
 
@@ -14,8 +15,9 @@ interface Props {
 
 export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: Props) {
   const fired = useRef(false);
-  const isWC = useKillerStore((s) => s.gameVariant) === "wc";
-  const from = isWC ? "worldcup" : "prem";
+  const variant = useKillerStore((s) => s.gameVariant);
+  const meta = VARIANT_META[variant];
+  const from = meta.from;
 
   // Growth: count this device as a winner (local mode or when I'm the winner).
   useEffect(() => {
@@ -26,8 +28,8 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: P
   const shareWin = () => {
     if (typeof window === "undefined") return;
     const origin = window.location.origin;
-    const url = isWC ? `${origin}/worldcup` : `${origin}/`;
-    const game = isWC ? "World Cup Killer" : "Prem Killer";
+    const url = variant === "pl" ? `${origin}/` : `${origin}${meta.home}`;
+    const game = meta.title;
     shareLink({ url, tag: "win", title: game, text: `${winner.name} just won ${game}! 🏆 Think you can survive? Play now:` });
   };
 

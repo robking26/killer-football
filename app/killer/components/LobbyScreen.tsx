@@ -11,7 +11,7 @@ import PlayerAvatar from "./PlayerAvatar";
 import NameField from "./NameField";
 import DifficultyPicker from "./DifficultyPicker";
 import { Difficulty } from "@/lib/difficulty";
-import { GameVariant, getVariant } from "@/lib/gameVariant";
+import { GameVariant, getVariant, VARIANT_META } from "@/lib/gameVariant";
 import { makeBots } from "@/lib/testMode";
 import { trackShareTag, trackRoomCreated, markJoiner } from "@/lib/track";
 
@@ -34,8 +34,8 @@ function generatePlayerId(): string {
 export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   const router = useRouter();
   const store = useKillerStore();
-  const isWC = variant === "wc";
-  const homeHref = isWC ? "/worldcup" : "/prem";
+  const meta = VARIANT_META[variant];
+  const homeHref = meta.home;
   const goHome = useCallback(() => router.push(homeHref), [router, homeHref]);
 
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
@@ -230,7 +230,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   // ── HOST LOBBY ──────────────────────────────────────────────────────────────
   const shareUrl = () => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    return `${origin}/${isWC ? "worldcup" : "prem"}/network?room=${store.roomCode}`;
+    return `${origin}/${meta.from}/network?room=${store.roomCode}`;
   };
   return (
     <div className="flex flex-col h-full px-6">
@@ -255,7 +255,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
 
           <button className="btn-press flex items-center justify-center w-12 h-12 rounded-2xl flex-shrink-0" style={{ background: "#25D366" }}
             onClick={() => {
-              const game = isWC ? "World Cup Killer" : "Prem Killer";
+              const game = meta.title;
               const link = trackShareTag("inv", shareUrl());
               const msg = `⚽🏆 Join my *${game}* room!\n\nTap to join: ${link}\n\n(or enter room code *${store.roomCode}*)`;
               window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
@@ -301,12 +301,14 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
 
 // Shared setup shell — matches the Local / Vs bots pages.
 function Setup({ title, sub, children, onBack, onHome }: { title: string; sub: string; children: React.ReactNode; onBack?: () => void; onHome?: () => void }) {
-  const isWC = useKillerStore((s) => s.gameVariant) === "wc";
+  const v = useKillerStore((s) => s.gameVariant);
   return (
-    <div className={isWC ? "theme-wc" : ""} style={{ height: "100%", overflowY: "auto", position: "relative" }}>
+    <div className={VARIANT_META[v].theme} style={{ height: "100%", overflowY: "auto", position: "relative" }}>
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none",
-        background: isWC
+        background: v === "wc"
           ? "radial-gradient(680px circle at 88% 4%, rgba(45,108,255,0.20), transparent 58%), radial-gradient(560px circle at 4% 98%, rgba(46,230,166,0.16), transparent 60%)"
+          : v === "cl"
+          ? "radial-gradient(680px circle at 88% 4%, rgba(58,99,255,0.22), transparent 58%), radial-gradient(560px circle at 4% 98%, rgba(255,255,255,0.06), transparent 60%)"
           : "radial-gradient(620px circle at 88% 2%, rgba(4,245,255,0.16), transparent 56%), radial-gradient(580px circle at 4% 96%, rgba(139,92,246,0.22), transparent 60%)" }} />
       <div className="max-w-md mx-auto px-6 py-10 flex flex-col gap-5 relative">
         {(onBack || onHome) && (

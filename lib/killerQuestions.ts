@@ -1,4 +1,5 @@
-import { Player, getDb } from "./players";
+import { Player, getDb, getCLDb } from "./players";
+import { getVariant } from "./gameVariant";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Question engine — round-banded difficulty (per the Killer spec).
@@ -71,11 +72,33 @@ const CLUBS_TIER3 = [
   "Oldham Athletic","Swindon Town","Reading","Huddersfield Town",
 ];
 
+// ── Champions League club tiers (exact strings from champions.json) ────────────
+const CL_TIER1 = [
+  "Real Madrid","Barcelona","Bayern Munich","Manchester Utd","Juventus","Milan",
+  "Liverpool","Chelsea","Arsenal","Porto","Benfica","Ajax","Inter","Paris Saint-Germain",
+];
+const CL_TIER2 = [
+  "Olympiacos","Galatasaray","PSV","Sporting CP","Marseille","Monaco","Dortmund",
+  "Leverkusen","Dynamo Kyiv","Valencia","Atlético Madrid","Roma",
+];
+const CL_TIER3 = [
+  "Rangers","Beşiktaş","Club Brugge","Celtic","Lyon","Spartak Moscow",
+  "Shakhtar Donetsk","Anderlecht","Schalke 04","Feyenoord",
+];
+
+// The Champions League variant reuses this engine with its own data + labels.
+const isCL = () => getVariant() === "cl";
+const activeDb = (): Player[] => (isCL() ? getCLDb() : getDb());
+const comp = (): string => (isCL() ? "Champions League" : "PL");
+const playerNoun = (): string => (isCL() ? "Champions League player" : "Premier League player");
+const tiers = (): [string[], string[], string[]] => (isCL() ? [CL_TIER1, CL_TIER2, CL_TIER3] : [CLUBS_TIER1, CLUBS_TIER2, CLUBS_TIER3]);
+
 function pickClub(complexity: number): string {
+  const [t1, t2, t3] = tiers();
   const roll = Math.random();
-  if (complexity <= 2) return roll < 0.88 ? rand(CLUBS_TIER1) : rand(CLUBS_TIER2);
-  if (complexity === 3) return roll < 0.65 ? rand(CLUBS_TIER1) : roll < 0.92 ? rand(CLUBS_TIER2) : rand(CLUBS_TIER3);
-  return roll < 0.50 ? rand(CLUBS_TIER1) : roll < 0.82 ? rand(CLUBS_TIER2) : rand(CLUBS_TIER3);
+  if (complexity <= 2) return roll < 0.88 ? rand(t1) : rand(t2);
+  if (complexity === 3) return roll < 0.65 ? rand(t1) : roll < 0.92 ? rand(t2) : rand(t3);
+  return roll < 0.50 ? rand(t1) : roll < 0.82 ? rand(t2) : rand(t3);
 }
 
 function rand<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)]; }
@@ -106,10 +129,13 @@ const STAT_GET: Record<StatKey, (p: Player) => number> = {
   goals: p => num(p.plGoals), apps: p => num(p.plAppearances),
   assists: p => num(p.plAssists), yellows: p => num(p.plYellowCards), reds: p => num(p.plRedCards),
 };
-const STAT_LABEL: Record<StatKey, string> = {
-  goals: "PL goals", apps: "PL appearances", assists: "PL assists",
-  yellows: "PL yellow cards", reds: "PL red cards",
+const STAT_NOUN: Record<StatKey, string> = {
+  goals: "goals", apps: "appearances", assists: "assists",
+  yellows: "yellow cards", reds: "red cards",
 };
+const STAT_LABEL = new Proxy({} as Record<StatKey, string>, {
+  get: (_t, k: string) => `${comp()} ${STAT_NOUN[k as StatKey]}`,
+});
 const STAT_CANDIDATES: Record<StatKey, number[]> = {
   goals:   [2,5,8,10,15,20,30,40,50,60,75,90,100,120,150,180,200],
   apps:    [25,50,75,100,150,200,250,300,350,400,450,500,550],
@@ -219,8 +245,8 @@ const t_apps_stat_club: Template = (players, lo, hi, cx) => {
   const stat2 = rand(["goals","assists","yellows","reds"] as StatKey[]);
   for (const av of shuffle(STAT_CANDIDATES.apps)) {
     const aC: Constraint = dir1 === "over"
-      ? { test: p => STAT_GET.apps(p) >= av, desc: `over ${av} PL appearances` }
-      : { test: p => STAT_GET.apps(p) < av,  desc: `under ${av} PL appearances` };
+      ? { test: p => STAT_GET.apps(p) >= av, desc: `over ${av} ${comp()} appearances` }
+      : { test: p => STAT_GET.apps(p) < av,  desc: `under ${av} ${comp()} appearances` };
     const t = tuneStat(players, stat2, dir2, [cC, aC], lo, hi);
     if (t) return { constraints: [cC, aC, t.c], description: `Name a player with ${aC.desc} and ${t.c.desc} for ${club}` };
   }
@@ -328,11 +354,11 @@ function fallbackQuestion(players: Player[], window: [number, number], used: Set
   for (const t of [500,450,400,350,300,250,200,175,150,125,100,75,50,40,30,20,10,5]) {
     const cnt = players.filter(p => num(p.plAppearances) >= t).length;
     if (cnt >= lo && cnt <= hi) {
-      const desc = `Name a player with over ${t} PL appearances`;
+      const desc = `Name a player with over ${t} ${comp()} appearances`;
       if (!used.has(desc)) { used.add(desc); return materialise(players, [{ test: p => num(p.plAppearances) >= t, desc }], desc, difficulty); }
     }
   }
-  const desc = `Name a player with over 100 PL appearances`;
+  const desc = `Name a player with over 100 ${comp()} appearances`;
   return materialise(players, [{ test: p => num(p.plAppearances) >= 100, desc }], desc, difficulty);
 }
 
@@ -342,7 +368,7 @@ export function resetQuestionHistory(): void { usedDescriptions = new Set<string
 
 // ─── Public API ────────────────────────────────────────────────────────────────
 export function generateQuestion(round: number): KillerQuestion {
-  const db = getDb();
+  const db = activeDb();
   const { window, templates, complexity } = difficultyForRound(Math.max(1, Math.floor(round)));
   const uiDifficulty = Math.min(8, Math.max(1, Math.floor(round)));
   if (db.length > 0) {
@@ -350,12 +376,12 @@ export function generateQuestion(round: number): KillerQuestion {
     if (q) return q;
     return fallbackQuestion(db, window, usedDescriptions, uiDifficulty);
   }
-  return { description: "Name any Premier League player", answers: db, difficulty: uiDifficulty, answerCount: db.length };
+  return { description: `Name any ${playerNoun()}`, answers: db, difficulty: uiDifficulty, answerCount: db.length };
 }
 
 // 8-ball — brutally tight (2–5 answers, 1–3 when harder). Always returns.
 export function generateEightBall(harder = false): KillerQuestion {
-  const db = getDb();
+  const db = activeDb();
   const window: [number, number] = harder ? [1, 3] : [2, 5];
   if (db.length > 0) {
     for (let i = 0; i < 60; i++) {
@@ -364,7 +390,7 @@ export function generateEightBall(harder = false): KillerQuestion {
     }
     return fallbackQuestion(db, window, usedDescriptions, 8);
   }
-  return { description: "Name any Premier League player", answers: db, difficulty: 8, answerCount: db.length };
+  return { description: `Name any ${playerNoun()}`, answers: db, difficulty: 8, answerCount: db.length };
 }
 
 export function validateAnswer(q: KillerQuestion, input: string): boolean {

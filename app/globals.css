@@ -54,6 +54,30 @@
   --line:       #20356B;
 }
 
+/* UEFA Champions League theme — starball blue/white on deep navy */
+.theme-cl {
+  --brand:     #3A63FF;
+  --brand-2:   #7AA0FF;
+  --brand-dim: #2A49C8;
+  --brand-ink: #0A1130;
+  --bg:        #060B22;
+  --bg2:       #0A1130;
+  --surface:   #111A3E;
+  --surface2:  #18224E;
+  --surface3:  #1F2A60;
+  --border:    #25316A;
+  --border2:   #34428A;
+  --text2:     #B9C2E6;
+  --text3:     #8C97C8;
+  --accent:     #4D7CFF;
+  --accent-2:   #C7D4FF;
+  --accent-rgb: 77,124,255;
+  --app-bg:     #060B22;
+  --card:       #111A3E;
+  --card-2:     #0B1230;
+  --line:       #25316A;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

@@ -51,12 +51,14 @@ export interface WCPlayer {
   birthYear: number | null;
 }
 
-import { getVariant } from "./gameVariant";
+import { getVariant, GameVariant } from "./gameVariant";
 
 let _db: Player[] | null = null;
 let _searchIndex: { norm: string; player: Player }[] = [];
 let _wc: WCPlayer[] | null = null;
 let _wcIndex: { norm: string; player: WCPlayer }[] = [];
+let _cl: Player[] | null = null;
+let _clIndex: { norm: string; player: Player }[] = [];
 
 // Strip diacritics / special letters so "Ødegaard" matches when typing "od",
 // "Cédric" matches "cedric", etc. Applies to every accented/special letter.
@@ -92,6 +94,25 @@ export function getDb(): Player[] {
   return _db ?? [];
 }
 
+// ── Champions League dataset (same Player schema; pl* fields hold CL stats) ─────
+export async function loadChampions(): Promise<Player[]> {
+  if (_cl) return _cl;
+  const res = await fetch("/data/champions.json");
+  if (!res.ok) throw new Error("Failed to load Champions League database");
+  _cl = extractPlayers(await res.json());
+  _clIndex = _cl.map((p) => ({ norm: normalise(p.name), player: p }));
+  return _cl!;
+}
+
+export function getCLDb(): Player[] {
+  return _cl ?? [];
+}
+
+// Load whichever dataset the variant needs.
+export function loadForVariant(v: GameVariant): Promise<unknown> {
+  return v === "wc" ? loadWorldCup() : v === "cl" ? loadChampions() : loadPlayers();
+}
+
 // ── World Cup dataset ──────────────────────────────────────────────────────────
 export async function loadWorldCup(): Promise<WCPlayer[]> {
   if (_wc) return _wc;
@@ -116,15 +137,10 @@ export function searchPlayers(query: string, exclude: Set<string>): Player[] {
   // Used players still surface (so the keyboard can show them disabled), just
   // sorted after the still-available ones.
   const used = (id: string) => (exclude.has(id) ? 1 : 0);
-  if (getVariant() === "wc") {
-    return _wcIndex
-      .filter((e) => e.norm.includes(q))
-      .sort((a, b) => used(a.player.id) - used(b.player.id))
-      .slice(0, 8)
-      .map((e) => e.player) as unknown as Player[];
-  }
-  if (!_db) return [];
-  return _searchIndex
+  const variant = getVariant();
+  const index = variant === "wc" ? _wcIndex : variant === "cl" ? _clIndex : _searchIndex;
+  if (variant === "pl" && !_db) return [];
+  return (index as { norm: string; player: Player }[])
     .filter((e) => e.norm.includes(q))
     .sort((a, b) => used(a.player.id) - used(b.player.id))
     .slice(0, 8)
@@ -133,11 +149,13 @@ export function searchPlayers(query: string, exclude: Set<string>): Player[] {
 
 export function findPlayerByName(name: string): Player | undefined {
   const n = normalise(name);
-  if (getVariant() === "wc") {
-    const hit = _wc?.find((p) => normalise(p.name) === n)
-      ?? _wc?.find((p) => normalise(p.name).startsWith(n))
-      ?? _wc?.find((p) => normalise(p.name).split(" ").pop() === n);
-    return hit as unknown as Player | undefined;
+  const variant = getVariant();
+  if (variant === "wc" || variant === "cl") {
+    const db = (variant === "wc" ? _wc : _cl) as unknown as Player[] | null;
+    if (!db) return undefined;
+    return db.find((p) => normalise(p.name) === n)
+      ?? db.find((p) => normalise(p.name).startsWith(n))
+      ?? db.find((p) => normalise(p.name).split(" ").pop() === n);
   }
   if (!_db) return undefined;
   return _db.find((p) => normalise(p.name) === n)
@@ -150,7 +168,8 @@ export function findPlayerByName(name: string): Player | undefined {
 // career stats — but isn't one of them. So it reads as a true near-miss (a few
 // stats out in one or two categories) rather than gibberish.
 export function closeDecoy(answers: Player[], exclude: Set<string>): string | null {
-  const pool: Player[] = getVariant() === "wc" ? (getWCDb() as unknown as Player[]) : getDb();
+  const variant = getVariant();
+  const pool: Player[] = variant === "wc" ? (getWCDb() as unknown as Player[]) : variant === "cl" ? getCLDb() : getDb();
   if (!pool.length || !answers.length) {
     const rest0 = pool.filter((p) => !exclude.has(p.id));
     return rest0.length ? rest0[Math.floor(Math.random() * rest0.length)].name : null;
