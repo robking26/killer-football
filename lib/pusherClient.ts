@@ -27,6 +27,7 @@ export const EVENTS = {
   GAME_STATE: "game-state",
   QUESTION_START: "question-start",
   ANSWER_RESULT: "answer-result",
+  ROUND_REVEAL: "round-reveal",
   PLAYER_ELIMINATED: "player-eliminated",
   EIGHT_BALL_UPDATE: "eight-ball-update",
   KILLER_OFFER: "killer-offer",

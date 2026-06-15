@@ -3,7 +3,7 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
-import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall } from "@/lib/gameLogic";
+import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall, onRoundReveal, RoundReveal } from "@/lib/gameLogic";
 import { hapticSuccess, hapticWrong, hapticEliminated, hapticKillerWin, hapticKillerIntro } from "@/lib/haptics";
 import { useWakeLock } from "@/lib/useWakeLock";
 import PlayerTray from "./PlayerTray";
@@ -52,6 +52,18 @@ export default function GameScreen() {
   const [justLostLife, setJustLostLife] = useState<string | null>(null);
   const [urgent, setUrgent] = useState(false);
   const [showKillerIntro, setShowKillerIntro] = useState(false);
+  const [roundReveal, setRoundReveal] = useState<RoundReveal | null>(null);
+
+  // End-of-round answer reveal (shown to everyone between rounds).
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const unsub = onRoundReveal((d) => {
+      setRoundReveal(d);
+      clearTimeout(t);
+      t = setTimeout(() => setRoundReveal(null), 4200);
+    });
+    return () => { unsub(); clearTimeout(t); };
+  }, []);
 
   useLeaveIntercept(true, () => setShowLeave(true));
   useWakeLock(true); // keep the screen awake while the game is on (incl. spectating)
@@ -322,6 +334,41 @@ export default function GameScreen() {
           onVote={castVote}
         />
       )}
+
+      {/* ── End-of-round answer reveal ──────────────────────────────────────── */}
+      <AnimatePresence>
+        {roundReveal && (
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[58] flex flex-col items-center justify-center px-8 text-center"
+            style={{ background: "rgba(6,8,15,0.93)", backdropFilter: "blur(8px)" }}
+          >
+            <motion.p
+              initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+              className="font-body text-xs uppercase tracking-[0.25em]" style={{ color: "var(--accent)" }}>
+              Round {roundReveal.round} answers
+            </motion.p>
+            <motion.p
+              initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.08 }}
+              className="font-body font-semibold text-base mt-3 max-w-sm leading-snug" style={{ color: "#fff" }}>
+              {roundReveal.question}
+            </motion.p>
+            <p className="font-body text-[10px] uppercase tracking-[0.2em] mt-6 mb-2" style={{ color: "#4A5568" }}>
+              You could have said
+            </p>
+            <div className="flex flex-wrap gap-2 justify-center max-w-sm">
+              {roundReveal.answers.map((name, i) => (
+                <motion.span key={name}
+                  initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.12 + i * 0.06 }}
+                  className="font-body text-sm px-3 py-1.5 rounded-xl"
+                  style={{ background: "var(--card-2)", border: "1px solid var(--line)", color: "#fff", fontWeight: 700 }}>
+                  {name}
+                </motion.span>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ── Killer Question intro ───────────────────────────────────────────── */}
       <AnimatePresence>{showKillerIntro && <KillerIntro />}</AnimatePresence>

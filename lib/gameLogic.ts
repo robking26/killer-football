@@ -2,7 +2,7 @@
 // Module-level functions reading useKillerStore.getState() = zero stale closures.
 // Bindings are attached ONCE per channel and route internally on fresh isHost checks.
 import { useKillerStore, KillerPlayer, GamePhase } from "./killerStore";
-import { generateQuestion, generateEightBall, validateAnswer, matchAnswer, getSampleAnswers, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
+import { generateQuestion, generateEightBall, validateAnswer, matchAnswer, resetQuestionHistory, KillerQuestion } from "./killerQuestions";
 import { generateWorldCupQuestion } from "./worldCupQuestions";
 import { getVariant, setVariant, GameVariant } from "./gameVariant";
 import { Difficulty, effectiveRound } from "./difficulty";
@@ -117,6 +117,16 @@ export function onResult(cb: (r: ResultDetail) => void): () => void {
 function emitResult(r: ResultDetail) {
   resultListener?.(r);
 }
+
+// ── Round-reveal emitter — the round's correct answers, shown only once the
+// whole round is done (so it isn't spoiled for players still to answer). ───────
+export interface RoundReveal { round: number; question: string; answers: string[] }
+let roundRevealListener: ((r: RoundReveal) => void) | null = null;
+export function onRoundReveal(cb: (r: RoundReveal) => void): () => void {
+  roundRevealListener = cb;
+  return () => { roundRevealListener = null; };
+}
+function emitRoundReveal(r: RoundReveal) { roundRevealListener?.(r); }
 
 // ── 8-ball broadcast (host → all): strips answers, rides usedPlayerIds along ───
 type EightBallResult = { playerId: string; playerName: string; correct: boolean } | null;
@@ -272,6 +282,7 @@ function doStartAnswerTurn(idx: number, activeId: string, round: number, killer:
     timerStartedAt,
     timerDuration: 30000,
     killerTurn: killer,
+    turnOrder: useKillerStore.getState().turnOrder, // may have snaked (reversed) this round
     usedPlayerIds: useKillerStore.getState().usedPlayerIds,
   });
 
@@ -293,7 +304,9 @@ export function doHandleResult(
 
   const isKiller = s.killerTurn;
   const question = qOverride ?? s.currentQuestion!;
-  const sampleAnswers = correct ? [] : getSampleAnswers(question, 5);
+  // No per-turn reveal: the correct answers are shown once, at the end of the
+  // round (everyone answers the same question, so revealing mid-round spoils it).
+  const sampleAnswers: string[] = [];
 
   // Only a confirmed-correct answer is consumed (greyed out in suggestions);
   // wrong guesses must stay available since that player may be a future answer.
@@ -380,17 +393,35 @@ export function doHandleResult(
     return;
   }
 
-  advanceHandle = setTimeout(() => {
-    const fresh = useKillerStore.getState();
-    if (fresh.voteActive || fresh.paused) return; // paused for a vote / decision
-    // Advance through turnOrder from the slot after the current one, skipping
-    // anyone eliminated (including the player who just went out). A round ticks
-    // over whenever we wrap back to or before the current position.
-    const nextIdx = nextActiveIndex(fresh.turnOrder, fresh.players, fresh.currentTurnIndex + 1);
-    const wrapped = nextIdx <= fresh.currentTurnIndex;
-    const newRound = wrapped ? fresh.round + 1 : fresh.round;
-    doBeginTurn(nextIdx, newRound);
-  }, isKiller ? 6900 : 5700);
+  advanceHandle = setTimeout(advanceTurn, isKiller ? 6900 : 5700);
+}
+
+// Reveal a round's correct answers (the ones players missed first), once.
+const ROUND_REVEAL_MS = 4500;
+function revealRound(q: KillerQuestion | null) {
+  if (!q || !q.answers.length) return;
+  const used = new Set(useKillerStore.getState().usedPlayerIds);
+  const missed = q.answers.filter((a) => !used.has(a.id));
+  const pool = (missed.length ? missed : q.answers).map((p) => p.name);
+  const answers = pool.sort(() => Math.random() - 0.5).slice(0, 6);
+  const payload: RoundReveal = { round: useKillerStore.getState().round, question: q.description, answers };
+  emitRoundReveal(payload);
+  send(EVENTS.ROUND_REVEAL, payload);
+}
+
+// Advance to the next turn. Within a round we walk the order forward; at the end
+// of a round we reveal the answers, then SNAKE the order (reverse it) so the
+// player who went last now goes first, and start the next round.
+function advanceTurn() {
+  const fresh = useKillerStore.getState();
+  if (fresh.voteActive || fresh.paused) return; // paused for a vote / decision
+  const nextIdx = nextActiveIndex(fresh.turnOrder, fresh.players, fresh.currentTurnIndex + 1);
+  const wrapped = nextIdx <= fresh.currentTurnIndex;
+  if (!wrapped) { doBeginTurn(nextIdx, fresh.round); return; }
+  revealRound(fresh.currentQuestion);
+  useKillerStore.setState({ turnOrder: [...fresh.turnOrder].reverse() });
+  if (advanceHandle) clearTimeout(advanceHandle);
+  advanceHandle = setTimeout(() => doBeginTurn(0, fresh.round + 1), ROUND_REVEAL_MS);
 }
 
 // ── Pause / resume turn progression (host) ─────────────────────────────────────
@@ -407,10 +438,7 @@ export function resumeGame() {
   if (!s.paused) return;
   useKillerStore.setState({ paused: false });
   if (!s.isHost) return;
-  const nextIdx = nextActiveIndex(s.turnOrder, s.players, s.currentTurnIndex + 1);
-  const wrapped = nextIdx <= s.currentTurnIndex;
-  const newRound = wrapped ? s.round + 1 : s.round;
-  doBeginTurn(nextIdx, newRound);
+  advanceTurn();
 }
 
 // ── HOST: start the game from the lobby ────────────────────────────────────────
@@ -591,7 +619,7 @@ export function initBindings() {
   ch.bind(EVENTS.QUESTION_START, (data: {
     activePlayerId: string;
     question: { description: string; answerCount: number; difficulty: number };
-    turnIndex: number; round: number; timerStartedAt: number; usedPlayerIds?: string[]; killerTurn?: boolean;
+    turnIndex: number; round: number; timerStartedAt: number; usedPlayerIds?: string[]; killerTurn?: boolean; turnOrder?: string[];
   }) => {
     const s = useKillerStore.getState();
     if (s.isHost) return; // host already set its own state
@@ -604,6 +632,7 @@ export function initBindings() {
         difficulty: data.question.difficulty,
         answerCount: data.question.answerCount,
       },
+      ...(data.turnOrder ? { turnOrder: data.turnOrder } : {}),
       currentTurnIndex: data.turnIndex,
       round: data.round,
       turnPhase: "answer",
@@ -615,6 +644,12 @@ export function initBindings() {
       eightBallResult: null,
       ...(data.usedPlayerIds ? { usedPlayerIds: data.usedPlayerIds } : {}),
     });
+  });
+
+  // ── ROUND_REVEAL — clients show the round's answers between rounds ──────────
+  ch.bind(EVENTS.ROUND_REVEAL, (data: RoundReveal) => {
+    if (useKillerStore.getState().isHost) return;
+    emitRoundReveal(data);
   });
 
   // ── KILLER_OFFER — clients play the one-off "Killer armed" intro ───────────
