@@ -262,24 +262,15 @@ const t_three_clubs: Template = (players, lo, hi, cx) => {
   return { constraints, description: `Name a player who has played for ${c1}, ${c2} and ${c3}` };
 };
 
-// Born-decade constraint (richer dataset carries bornYear).
+// Born-decade constraint (richer dataset carries bornYear). Used sparingly —
+// only in the hard band — so questions stay centred on stats and clubs.
 const DECADES = [1960, 1970, 1980, 1990, 2000];
 const cBornDecade = (d: number): Constraint => ({
   test: p => typeof p.bornYear === "number" && p.bornYear >= d && p.bornYear < d + 10,
   desc: `born in the ${d}s`,
 });
 
-// T10 · Name a {nation/continent} player born in the {decade}
-const t_nat_born: Template = (players, lo, hi) => {
-  const natC = natOrCont();
-  for (const d of shuffle(DECADES)) {
-    const cnt = countMatches(players, [natC, cBornDecade(d)]);
-    if (cnt >= lo && cnt <= hi) return { constraints: [natC, cBornDecade(d)], description: `Name a ${natC.desc} player born in the ${d}s` };
-  }
-  return null;
-};
-
-// T11 · Name a player born in the {decade} who has played for {club}
+// T10 · (hard only) Name a player born in the {decade} who has played for {club}
 const t_club_born: Template = (players, lo, hi, cx) => {
   const club = pickClub(cx); const cC = cClub(club);
   for (const d of shuffle(DECADES)) {
@@ -289,8 +280,8 @@ const t_club_born: Template = (players, lo, hi, cx) => {
   return null;
 };
 
-const BAND1: Template[] = [t_nat_stat, t_stat_club_and, t_stat_for_club, t_two_clubs, t_nat_born];
-const BAND2: Template[] = [...BAND1, t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs, t_club_born];
+const BAND1: Template[] = [t_nat_stat, t_stat_club_and, t_stat_for_club, t_two_clubs];
+const BAND2: Template[] = [...BAND1, t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs];
 const BAND3: Template[] = [t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs, t_three_clubs, t_club_born];
 
 // ─── Round → difficulty band + window ──────────────────────────────────────────

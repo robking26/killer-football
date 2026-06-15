@@ -102,6 +102,7 @@ export interface ResultDetail {
   remainingLives: number;
   isEliminated: boolean;
   isKiller?: boolean; // the answer was a Killer Question attempt (drives the dramatic slate)
+  endsRound?: boolean; // last answer of the round — don't tee up the next player (reveal comes first)
 }
 
 // The Killer Question enters play at a fixed (mystery) round: 5, 6 or 7.
@@ -366,6 +367,13 @@ export function doHandleResult(
     killerTurn: false,
   });
 
+  const remaining = updPlayers.filter((p) => !p.isEliminated);
+  // Does this answer close out the round? (next live slot wraps back). If so the
+  // result overlay shouldn't tee up the next player — the answer reveal comes
+  // first, then the next round's first player.
+  const nIdx = nextActiveIndex(s.turnOrder, updPlayers, s.currentTurnIndex + 1);
+  const endsRound = remaining.length > 1 && nIdx <= s.currentTurnIndex;
+
   const detail: ResultDetail = {
     playerId,
     playerName: player.name,
@@ -377,13 +385,13 @@ export function doHandleResult(
     remainingLives: player.lives,
     isEliminated: player.isEliminated,
     isKiller,
+    endsRound,
   };
 
   // Host shows the overlay locally; clients get it via the broadcast below.
   emitResult(detail);
   send(EVENTS.ANSWER_RESULT, { ...detail, killerAvailable: useKillerStore.getState().killerAvailable });
 
-  const remaining = updPlayers.filter((p) => !p.isEliminated);
   if (remaining.length === 1) {
     track(["games_completed"]);
     setTimeout(() => {

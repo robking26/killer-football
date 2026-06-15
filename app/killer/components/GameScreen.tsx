@@ -113,7 +113,9 @@ export default function GameScreen() {
       else hapticWrong();
       const s = useKillerStore.getState();
       const nextId = nextInOrder(s.turnOrder, s.players, s.activePlayerId);
-      const nextName = s.players.find((p) => p.id === nextId)?.name ?? "";
+      // At the end of a round we don't tee up the next player — the answer
+      // reveal shows first, then the next round's first player.
+      const nextName = r.endsRound ? "" : (s.players.find((p) => p.id === nextId)?.name ?? "");
       setResult({ show: true, phase: "result", nextName, ...r });
       timers.forEach(clearTimeout);
       timers.length = 0;
