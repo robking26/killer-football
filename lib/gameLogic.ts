@@ -207,19 +207,41 @@ export function doBeginTurn(turnIndex: number, round: number) {
   doStartAnswerTurn(idx, activeId, round, killerActive);
 }
 
-// ── HOST: open the actual answering turn (normal or Killer Question) ───────────
-// The Killer Question is the SAME difficulty as a normal round question — only
-// the stakes differ (handled in doHandleResult). So both paths generate the
-// question the same way; `killer` just flags the stakes + the dramatic UI.
+// ── HOST: generate a round's shared question, sized for the whole room ─────────
+// Every player answers the SAME question each round, so it must have enough
+// FRESH answers (not yet used) for everyone still in. We start at the round's
+// difficulty and ease back (lower round → wider window) until it does.
+function generateRoundQuestion(round: number, activeCount: number): KillerQuestion {
+  const wc = getVariant() === "wc";
+  const diff = useKillerStore.getState().difficulty;
+  const used = new Set(useKillerStore.getState().usedPlayerIds);
+  const floor = activeCount + 3; // everyone can answer + a small buffer
+  let er = effectiveRound(round, diff);
+  let best: KillerQuestion | null = null, bestFresh = -1;
+  for (let i = 0; i < 7; i++) {
+    let q: KillerQuestion | null = null;
+    try { q = wc ? generateWorldCupQuestion(er) : generateQuestion(er); } catch { q = null; }
+    if (q) {
+      const fresh = q.answers.filter((a) => !used.has(a.id)).length;
+      if (fresh >= floor) return q;
+      if (fresh > bestFresh) { bestFresh = fresh; best = q; }
+    }
+    if (er <= 1) break;
+    er = Math.max(1, er - 1);
+  }
+  if (best) return best;
+  return { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
+}
+
+// ── HOST: open an answering turn. Every player in a round shares ONE question
+// (incl. Killer rounds) — generated once when the round changes, reused for the
+// rest of the round. `killer` just flags the stakes + the dramatic UI.
 function doStartAnswerTurn(idx: number, activeId: string, round: number, killer: boolean) {
-  let question: KillerQuestion;
-  // The chosen difficulty maps the real round to an easier one (rookie/decent).
-  const er = effectiveRound(round, useKillerStore.getState().difficulty);
-  try {
-    question = getVariant() === "wc" ? generateWorldCupQuestion(er) : generateQuestion(er);
-  } catch (e) {
-    console.error("[beginTurn] generateQuestion crashed, using emergency fallback", e);
-    question = { description: "Name any Premier League player with over 100 appearances", answers: [], difficulty: 1, answerCount: 0 };
+  const s0 = useKillerStore.getState();
+  let question = s0.currentQuestion;
+  if (!question || s0.questionRound !== round) {
+    const activeCount = s0.players.filter((p) => !p.isEliminated).length;
+    question = generateRoundQuestion(round, activeCount);
   }
   const timerStartedAt = Date.now();
   const qNum = useKillerStore.getState().questionNumber;
@@ -227,6 +249,7 @@ function doStartAnswerTurn(idx: number, activeId: string, round: number, killer:
 
   useKillerStore.setState({
     currentQuestion: question,
+    questionRound: round,
     currentTurnIndex: idx,
     activePlayerId: activeId,
     round,
@@ -398,7 +421,7 @@ export function doStartGame() {
   resetQuestionHistory();
   const killerArmRound = pickKillerArmRound(); // mystery round (5/6/7) the Killer appears
   useKillerStore.setState({
-    turnOrder: order, round: 1, paused: false, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, phase: "order_reveal",
+    turnOrder: order, round: 1, paused: false, currentTurnIndex: 0, activePlayerId: "", questionNumber: 0, questionRound: 0, currentQuestion: null, phase: "order_reveal",
     usedPlayerIds: [], eightBallAvailable: false, eightBallQuestion: null, eightBallResult: null, inputValue: "",
     turnPhase: "answer", killerArmRound, killerAvailable: true, killerArmed: false, killerJustArmed: false, killerTurn: false,
   });
@@ -482,6 +505,7 @@ export function hasVoted(): boolean {
 const lobbyReset = {
   winner: null as KillerPlayer | null,
   currentQuestion: null,
+  questionRound: 0,
   paused: false,
   turnActive: false,
   lastResult: null,

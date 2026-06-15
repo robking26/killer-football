@@ -262,14 +262,41 @@ const t_three_clubs: Template = (players, lo, hi, cx) => {
   return { constraints, description: `Name a player who has played for ${c1}, ${c2} and ${c3}` };
 };
 
-const BAND1: Template[] = [t_nat_stat, t_stat_club_and, t_stat_for_club, t_two_clubs];
-const BAND2: Template[] = [...BAND1, t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs];
-const BAND3: Template[] = [t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs, t_three_clubs];
+// Born-decade constraint (richer dataset carries bornYear).
+const DECADES = [1960, 1970, 1980, 1990, 2000];
+const cBornDecade = (d: number): Constraint => ({
+  test: p => typeof p.bornYear === "number" && p.bornYear >= d && p.bornYear < d + 10,
+  desc: `born in the ${d}s`,
+});
+
+// T10 · Name a {nation/continent} player born in the {decade}
+const t_nat_born: Template = (players, lo, hi) => {
+  const natC = natOrCont();
+  for (const d of shuffle(DECADES)) {
+    const cnt = countMatches(players, [natC, cBornDecade(d)]);
+    if (cnt >= lo && cnt <= hi) return { constraints: [natC, cBornDecade(d)], description: `Name a ${natC.desc} player born in the ${d}s` };
+  }
+  return null;
+};
+
+// T11 · Name a player born in the {decade} who has played for {club}
+const t_club_born: Template = (players, lo, hi, cx) => {
+  const club = pickClub(cx); const cC = cClub(club);
+  for (const d of shuffle(DECADES)) {
+    const cnt = countMatches(players, [cC, cBornDecade(d)]);
+    if (cnt >= lo && cnt <= hi) return { constraints: [cC, cBornDecade(d)], description: `Name a player born in the ${d}s who has played for ${club}` };
+  }
+  return null;
+};
+
+const BAND1: Template[] = [t_nat_stat, t_stat_club_and, t_stat_for_club, t_two_clubs, t_nat_born];
+const BAND2: Template[] = [...BAND1, t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs, t_club_born];
+const BAND3: Template[] = [t_apps_stat_club, t_club_between, t_stat_two_clubs, t_nat_two_clubs, t_three_clubs, t_club_born];
 
 // ─── Round → difficulty band + window ──────────────────────────────────────────
-// EASE widens every answer-count window by 30% → ~30% more possible answers per
-// question → ~30% easier across all difficulties.
-const EASE = 1.3;
+// EASE widens every answer-count window. 1.56 = the original +30% (earlier) and a
+// further +20% (every question now needs enough answers for the whole room).
+const EASE = 1.56;
 const ease = ([lo, hi]: [number, number]): [number, number] => [Math.round(lo * EASE), Math.round(hi * EASE)];
 function difficultyForRound(round: number): { window: [number, number]; templates: Template[]; complexity: number } {
   if (round <= 3) {

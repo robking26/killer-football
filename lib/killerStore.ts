@@ -52,6 +52,7 @@ export interface GameState {
   currentTurnIndex: number; // index into turnOrder of the active player
   activePlayerId: string;   // authoritative — set by the host, mirrored by clients
   questionNumber: number;   // global question counter — drives the difficulty curve
+  questionRound: number;    // the round the shared currentQuestion was generated for
   currentQuestion: KillerQuestion | null;
   timerStartedAt: number | null; // ms timestamp
   timerDuration: number; // ms, always 30000
@@ -151,6 +152,7 @@ export const useKillerStore = create<GameState>((set, get) => ({
   currentTurnIndex: 0,
   activePlayerId: "",
   questionNumber: 0,
+  questionRound: 0,
   currentQuestion: null,
   timerStartedAt: null,
   timerDuration: 30000,

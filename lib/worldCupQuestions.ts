@@ -147,8 +147,9 @@ const BAND1: Tmpl[] = [t_country_era, t_cont_tournament, t_country_tournament, t
 const BAND2: Tmpl[] = [t_country_era, t_country_tournament, t_scored_tournament, t_country_champion, t_count_country, t_country_goals];
 const BAND3: Tmpl[] = [t_country_scored_year, t_count_country, t_scored_two_years, t_country_champion, t_champion_goals];
 
-// Base windows, widened 30% (EASE) → ~30% more possible answers → ~30% easier.
-const EASE = 1.3;
+// Base windows, widened by EASE. 1.56 = the earlier +30% and a further +20%
+// (every question must have enough answers for the whole room each round).
+const EASE = 1.56;
 const WINDOWS_BASE: Record<number, [number, number]> = { 1: [30, 55], 2: [22, 38], 3: [14, 26], 4: [18, 30], 5: [8, 15], 6: [10, 18], 7: [7, 13], 8: [5, 10] };
 const WINDOWS: Record<number, [number, number]> = Object.fromEntries(
   Object.entries(WINDOWS_BASE).map(([k, [lo, hi]]) => [k, [Math.round(lo * EASE), Math.round(hi * EASE)]]),
