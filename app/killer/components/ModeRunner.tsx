@@ -23,7 +23,6 @@ import { Difficulty, botSkillFor } from "@/lib/difficulty";
 export default function ModeRunner({ variant, mode }: { variant: GameVariant; mode: "local" | "bots" }) {
   const router = useRouter();
   const meta = VARIANT_META[variant];
-  const home = meta.home;
   const themeClass = meta.theme;
 
   const [dbReady, setDbReady] = useState(false);
@@ -95,8 +94,8 @@ export default function ModeRunner({ variant, mode }: { variant: GameVariant; mo
   const onPlayOn = useCallback(() => { track(["elim_play_on"]); setElimSeen(true); setShowChoice(false); resumeGame(); }, []);
   const goHome = useCallback(() => {
     useKillerStore.setState({ phase: "home", turnActive: false, winner: null });
-    router.push(home);
-  }, [router, home]);
+    router.push("/");
+  }, [router]);
 
   const accentBtn = { background: "linear-gradient(135deg, var(--accent), var(--accent-2))", color: "#08121f" };
 

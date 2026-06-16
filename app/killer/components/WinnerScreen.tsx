@@ -28,7 +28,7 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: P
   const shareWin = () => {
     if (typeof window === "undefined") return;
     const origin = window.location.origin;
-    const url = variant === "pl" ? `${origin}/` : `${origin}${meta.home}`;
+    const url = `${origin}/`; // share the Football Killer hub
     const game = meta.title;
     shareLink({ url, tag: "win", title: game, text: `${winner.name} just won ${game}! 🏆 Think you can survive? Play now:` });
   };

@@ -65,7 +65,7 @@ export default function NetworkRunner({ variant }: { variant: GameVariant }) {
       {phase === "playing" && <GameScreen />}
       {phase === "game_over" && winner && (
         <WinnerScreen winner={winner} players={players} onPlayAgain={doPlayAgain}
-          onExit={() => { window.location.href = meta.home; }} />
+          onExit={() => { window.location.href = "/"; }} />
       )}
     </div>
   );
