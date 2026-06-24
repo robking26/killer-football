@@ -103,6 +103,7 @@ export interface ResultDetail {
   isEliminated: boolean;
   isKiller?: boolean; // the answer was a Killer Question attempt (drives the dramatic slate)
   endsRound?: boolean; // last answer of the round — don't tee up the next player (reveal comes first)
+  ms?: number; // time taken to answer (for per-match "fastest answer")
 }
 
 // The Killer Question enters play at a fixed (mystery) round: 5, 6 or 7.
@@ -333,6 +334,7 @@ export function doHandleResult(
     };
   });
   const player = updPlayers.find((p) => p.id === playerId)!;
+  const answerMs = s.timerStartedAt ? Math.min(120000, Date.now() - s.timerStartedAt) : 0;
 
   console.log("[result]", { playerId, correct, timedOut, isKiller, lives: player.lives, out: player.isEliminated });
 
@@ -352,7 +354,7 @@ export function doHandleResult(
         difficulty: question.difficulty,
         variant: getVariant(),
         outcome: timedOut ? "timeout" : correct ? "correct" : "wrong",
-        ms: s.timerStartedAt ? Math.min(120000, Date.now() - s.timerStartedAt) : 0,
+        ms: answerMs,
         elim: player.isEliminated,
       });
     }
@@ -386,6 +388,7 @@ export function doHandleResult(
     isEliminated: player.isEliminated,
     isKiller,
     endsRound,
+    ms: answerMs,
   };
 
   // Host shows the overlay locally; clients get it via the broadcast below.

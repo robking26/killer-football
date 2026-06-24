@@ -35,8 +35,7 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   const router = useRouter();
   const store = useKillerStore();
   const meta = VARIANT_META[variant];
-  const homeHref = meta.home;
-  const goHome = useCallback(() => router.push(homeHref), [router, homeHref]);
+  const goHome = useCallback(() => router.push("/"), [router]);
 
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
   const [nameInput, setNameInput] = useState("");
@@ -47,10 +46,13 @@ export default function LobbyScreen({ onGameStart, variant = "pl" }: Props) {
   const [fromLink, setFromLink] = useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>("rookie");
 
-  // Deep link: /{prem,worldcup}/network?room=CODE enters the lobby automatically.
+  // Deep link: ?room=CODE auto-joins; ?go=create|join opens that form directly.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const room = new URLSearchParams(window.location.search).get("room");
+    const params = new URLSearchParams(window.location.search);
+    const go = params.get("go");
+    if ((go === "create" || go === "join") && store.phase !== "lobby") setMode(go);
+    const room = params.get("room");
     if (!room || store.phase === "lobby") return;
     const code = room.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
     if (code.length !== 4) return;
