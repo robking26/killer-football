@@ -11,9 +11,11 @@ session: Challenge Mates only.** Go step by step — explain each step plainly.
 1. **Framework**: Next.js (App Router) on Vercel — same as today.
 2. **Native**: ship as a **PWA** + wrap with **Capacitor** later (the app loads the
    hosted site in a WebView). So: design must be webview-safe.
-3. **Auth + DB**: **Supabase** (Google sign-in + Postgres). Libs already written —
-   port them (`lib/supabase.ts`, `lib/auth.tsx`, `lib/userStats.ts`, `lib/unlocks.ts`,
-   `supabase/migrations/0001_init.sql`). See `docs/SETUP_SUPABASE.md`.
+3. **Auth + DB**: **Supabase** (Postgres + **Google AND Apple** sign-in). Apple is
+   **required by the App Store** (4.8) once Google is offered, so ship both buttons
+   everywhere sign-in appears. Libs already written — port them (`lib/supabase.ts`,
+   `lib/auth.tsx` → `signInWithGoogle()` + `signInWithApple()`, `lib/userStats.ts`,
+   `lib/unlocks.ts`, `supabase/migrations/0001_init.sql`). See `docs/SETUP_SUPABASE.md`.
 4. **Ads**: reserve ad slots from the start (AdSlot component). No ads mid-gameplay.
 5. **Packs**: Premier League open; Champions League & World Cup locked until Road
    To Glory (later). Challenge Mates only tonight.
@@ -63,6 +65,11 @@ session: Challenge Mates only.** Go step by step — explain each step plainly.
 /supabase/migrations
 /public/data                 # players.json, worldcup.json, champions.json
 ```
+
+> **Source branch:** copy from `killer-football` branch
+> **`claude/football-killer-homepage-redesign`** (PR #11) — it has *everything*:
+> all docs, the engine, the backend libs (incl. the installed `@supabase/supabase-js`
+> dep) and `matchStats`. `main` does not have the backend libs.
 
 ## Reuse map (copy from `killer-football`, then tidy into the structure above)
 - **Game engine (port ~as-is)**: `lib/killerQuestions.ts`, `lib/worldCupQuestions.ts`,

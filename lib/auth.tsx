@@ -1,24 +1,28 @@
 "use client";
-// auth.tsx — Google sign-in via Supabase, exposed as a context. Degrades to a
-// "signed-out, not configured" state when Supabase env vars are absent, so the
-// app works without accounts (stats fall back to device-local).
+// auth.tsx — Google + Apple sign-in via Supabase, exposed as a context. Apple is
+// required by the App Store (guideline 4.8) once Google is offered, so both ship
+// together. Degrades to a "signed-out, not configured" state when Supabase env
+// vars are absent, so the app works without accounts (stats fall back to local).
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { getSupabase, supabaseConfigured } from "./supabase";
 import { mergeAnonStats } from "./userStats";
 
 export interface FKUser { id: string; name: string; email?: string; avatar?: string }
 
+type Provider = "google" | "apple";
+
 interface AuthState {
   user: FKUser | null;
   loading: boolean;
   configured: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const Ctx = createContext<AuthState>({
   user: null, loading: true, configured: false,
-  signInWithGoogle: async () => {}, signOut: async () => {},
+  signInWithGoogle: async () => {}, signInWithApple: async () => {}, signOut: async () => {},
 });
 
 export const useAuth = () => useContext(Ctx);
@@ -47,14 +51,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signIn = useCallback(async (provider: Provider) => {
     const sb = getSupabase();
     if (!sb) return;
     await sb.auth.signInWithOAuth({
-      provider: "google",
+      provider,
       options: { redirectTo: typeof window !== "undefined" ? window.location.href : undefined },
     });
   }, []);
+  const signInWithGoogle = useCallback(() => signIn("google"), [signIn]);
+  const signInWithApple = useCallback(() => signIn("apple"), [signIn]);
 
   const signOut = useCallback(async () => {
     const sb = getSupabase();
@@ -62,5 +68,5 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
-  return <Ctx.Provider value={{ user, loading, configured, signInWithGoogle, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, loading, configured, signInWithGoogle, signInWithApple, signOut }}>{children}</Ctx.Provider>;
 }

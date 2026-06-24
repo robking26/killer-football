@@ -29,7 +29,24 @@ trigger, and the `bump_stats` function.
 4. Supabase → **Authentication → URL Configuration**: add your site + preview URLs
    (e.g. `https://www.footballkiller.com`, the Vercel preview domain) to **Redirect URLs**.
 
+## 5. Enable Apple sign-in (required for the App Store)
+Apple's guideline 4.8 means if the iOS app offers Google sign-in it **must** also
+offer **Sign in with Apple**. So we ship both. (Web works fine with just Google;
+add Apple before submitting to the App Store.)
+1. Needs an **Apple Developer account** ($99/yr).
+2. In the Apple Developer portal: create an **App ID**, a **Services ID** (this is
+   your Apple "client id"), and a **Sign in with Apple key** (.p8) — note the Key
+   ID + Team ID.
+3. Services ID → configure: add the domain + return URL
+   `https://<your-project>.supabase.co/auth/v1/callback`.
+4. Supabase → **Authentication → Providers → Apple** → enable, paste the Services
+   ID (client id) + the client secret (a JWT generated from the .p8 key).
+5. Same **Redirect URLs** as Google (site + preview domains).
+
+The code already supports both — `useAuth()` exposes `signInWithGoogle()` and
+`signInWithApple()`; show **both buttons** wherever sign-in appears.
+
 ## That's it
-Once the env vars are live, "Continue with Google" works, stats sync to the cloud,
-and a device's anonymous stats merge into the account on first sign-in. No env =
-local-only mode, no errors.
+Once the env vars are live, "Continue with Google" / "Continue with Apple" work,
+stats sync to the cloud, and a device's anonymous stats merge into the account on
+first sign-in. No env = local-only mode, no errors.

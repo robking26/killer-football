@@ -20,7 +20,7 @@ interface Props {
 export default function WinnerScreen({ winner, players, onPlayAgain, onExit, recordChallenge }: Props) {
   const fired = useRef(false);
   const recorded = useRef(false);
-  const { user, configured, signInWithGoogle } = useAuth();
+  const { user, configured, signInWithGoogle, signInWithApple } = useAuth();
   const [match, setMatch] = useState<MatchStats | null>(null);
   const variant = useKillerStore((s) => s.gameVariant);
   const meta = VARIANT_META[variant];
@@ -168,11 +168,19 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit, rec
             {user ? (
               <p className="font-body text-xs mt-3 text-center" style={{ color: "#3DF59B" }}>✓ Saved to {user.name}</p>
             ) : configured ? (
-              <button onClick={signInWithGoogle}
-                className="btn-press w-full mt-3 py-3 rounded-xl font-body font-semibold text-sm flex items-center justify-center gap-2"
-                style={{ background: "#000", border: "1px solid #2A2A2A", color: "#fff" }}>
-                <span style={{ fontWeight: 800 }}>G</span> Save stats with your Google Account
-              </button>
+              <div className="mt-3 flex flex-col gap-2">
+                <p className="font-body text-xs text-center" style={{ color: "#8A93A2" }}>Save your stats</p>
+                <button onClick={signInWithGoogle}
+                  className="btn-press w-full py-3 rounded-xl font-body font-semibold text-sm flex items-center justify-center gap-2"
+                  style={{ background: "#fff", border: "1px solid #2A2A2A", color: "#111" }}>
+                  <span style={{ fontWeight: 800 }}>G</span> Continue with Google
+                </button>
+                <button onClick={signInWithApple}
+                  className="btn-press w-full py-3 rounded-xl font-body font-semibold text-sm flex items-center justify-center gap-2"
+                  style={{ background: "#000", border: "1px solid #2A2A2A", color: "#fff" }}>
+                   Continue with Apple
+                </button>
+              </div>
             ) : null}
           </motion.div>
         )}
