@@ -1,9 +1,12 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { KillerPlayer, useKillerStore } from "@/lib/killerStore";
 import { VARIANT_META } from "@/lib/gameVariant";
 import { shareLink, markWinner } from "@/lib/track";
+import { useAuth } from "@/lib/auth";
+import { getMatchStats, MatchStats } from "@/lib/matchStats";
+import { recordChallengeMatch } from "@/lib/userStats";
 import confetti from "canvas-confetti";
 
 interface Props {
@@ -11,10 +14,14 @@ interface Props {
   players: KillerPlayer[];
   onPlayAgain: () => void;
   onExit?: () => void;
+  recordChallenge?: boolean; // Challenge Mates — record + show the match stats
 }
 
-export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: Props) {
+export default function WinnerScreen({ winner, players, onPlayAgain, onExit, recordChallenge }: Props) {
   const fired = useRef(false);
+  const recorded = useRef(false);
+  const { user, configured, signInWithGoogle } = useAuth();
+  const [match, setMatch] = useState<MatchStats | null>(null);
   const variant = useKillerStore((s) => s.gameVariant);
   const meta = VARIANT_META[variant];
   const from = meta.from;
@@ -24,6 +31,27 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: P
     const me = useKillerStore.getState();
     if (me.localMode || winner.id === me.myPlayerId) markWinner();
   }, [winner.id]);
+
+  // Challenge Mates: record this match for the local player (once) + snapshot it.
+  useEffect(() => {
+    if (!recordChallenge || recorded.current) return;
+    recorded.current = true;
+    const meId = useKillerStore.getState().myPlayerId;
+    const m = getMatchStats();
+    setMatch(m);
+    const won = winner.id === meId;
+    let finishPosition = 1;
+    if (!won) {
+      const out = [...players].filter((p) => p.isEliminated).sort((a, b) => (b.eliminatedAt ?? 0) - (a.eliminatedAt ?? 0));
+      const idx = out.findIndex((p) => p.id === meId);
+      finishPosition = idx >= 0 ? idx + 2 : players.length;
+    }
+    recordChallengeMatch({
+      won, finishPosition,
+      questionsAnswered: m.answered, questionsCorrect: m.correct,
+      fastestMs: m.fastestMs, killerSurvived: m.killerSurvived, furthestRound: m.furthestRound,
+    }).catch(() => {});
+  }, [recordChallenge, winner.id, players]);
 
   const shareWin = () => {
     if (typeof window === "undefined") return;
@@ -126,6 +154,29 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: P
           </motion.p>
         </div>
 
+        {/* ── This match's stats (Challenge Mates) ─────────────────────────── */}
+        {recordChallenge && match && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }}
+            className="w-full max-w-sm mt-8 rounded-2xl px-5 py-4"
+            style={{ background: "#0F1318", border: "1px solid #1E2530" }}
+          >
+            <StatRow label="Questions Answered" value={String(match.answered)} />
+            <StatRow label="Questions Correct" value={String(match.correct)} />
+            <StatRow label="Correct %" value={match.answered ? `${Math.round((match.correct / match.answered) * 100)}%` : "—"} />
+            <StatRow label="Fastest Answer" value={match.fastestMs != null ? `${(match.fastestMs / 1000).toFixed(2)}s` : "—"} last />
+            {user ? (
+              <p className="font-body text-xs mt-3 text-center" style={{ color: "#3DF59B" }}>✓ Saved to {user.name}</p>
+            ) : configured ? (
+              <button onClick={signInWithGoogle}
+                className="btn-press w-full mt-3 py-3 rounded-xl font-body font-semibold text-sm flex items-center justify-center gap-2"
+                style={{ background: "#000", border: "1px solid #2A2A2A", color: "#fff" }}>
+                <span style={{ fontWeight: 800 }}>G</span> Save stats with your Google Account
+              </button>
+            ) : null}
+          </motion.div>
+        )}
+
         {/* ── Knocked out ──────────────────────────────────────────────────── */}
         {eliminated.length > 0 && (
           <motion.div
@@ -190,6 +241,16 @@ export default function WinnerScreen({ winner, players, onPlayAgain, onExit }: P
           </motion.button>
         )}
       </div>
+    </div>
+  );
+}
+
+function StatRow({ label, value, last }: { label: string; value: string; last?: boolean }) {
+  return (
+    <div className="flex items-center justify-between py-2"
+      style={{ borderBottom: last ? "none" : "1px solid #1A2129" }}>
+      <span className="font-body text-sm" style={{ color: "#9BA3B8" }}>{label}</span>
+      <span className="font-display font-black text-base" style={{ color: "#fff" }}>{value}</span>
     </div>
   );
 }

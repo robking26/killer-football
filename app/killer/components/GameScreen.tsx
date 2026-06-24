@@ -5,6 +5,7 @@ import { useKillerStore } from "@/lib/killerStore";
 import { searchPlayers } from "@/lib/players";
 import { sendAnswer, sendTyping, doLeaveGame, castVote, hasVoted, onResult, ResultDetail, requestEightBall, onRoundReveal, RoundReveal } from "@/lib/gameLogic";
 import { trackFirstAnswer, markKillerWin } from "@/lib/track";
+import { resetMatchStats, noteResult } from "@/lib/matchStats";
 import { hapticSuccess, hapticWrong, hapticEliminated, hapticKillerWin, hapticKillerIntro } from "@/lib/haptics";
 import { useWakeLock } from "@/lib/useWakeLock";
 import PlayerTray from "./PlayerTray";
@@ -102,10 +103,14 @@ export default function GameScreen() {
   const votesFor       = Object.values(votes).filter((v) => v === true).length;
 
   // Result overlay — fed by gameLogic emitter (host AND clients). Two beats:
+  // Fresh per-match stats when this match's game screen mounts.
+  useEffect(() => { resetMatchStats(); }, []);
+
   // (A) the result for the player who just answered, then (B) tee up the next.
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const unsub = onResult((r: ResultDetail) => {
+      noteResult(r); // accumulate this match's stats for the local player
       if (!r.correct) setJustLostLife(r.playerId);
       // Haptic punctuation for the outcome (felt on every device watching).
       if (r.isKiller && r.correct) hapticKillerWin();

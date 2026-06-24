@@ -64,7 +64,7 @@ export default function NetworkRunner({ variant }: { variant: GameVariant }) {
       {phase === "order_reveal" && <OrderReveal onDone={doOrderRevealDone} />}
       {phase === "playing" && <GameScreen />}
       {phase === "game_over" && winner && (
-        <WinnerScreen winner={winner} players={players} onPlayAgain={doPlayAgain}
+        <WinnerScreen winner={winner} players={players} onPlayAgain={doPlayAgain} recordChallenge
           onExit={() => { window.location.href = "/"; }} />
       )}
     </div>
