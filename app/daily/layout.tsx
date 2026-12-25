@@ -26,13 +26,13 @@ export const metadata: Metadata = {
     type: "website",
     url: "/",
     siteName: "Football Killer",
-    images: ["/og-prem.png"],
+    images: ["/og-football.png"],
   },
   twitter: {
     card: "summary_large_image",
     title: TITLE,
     description: SOCIAL,
-    images: ["/og-prem.png"],
+    images: ["/og-football.png"],
   },
 };
 
