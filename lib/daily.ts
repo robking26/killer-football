@@ -194,7 +194,7 @@ export function buildShareText(num: number, result: DailyResult): string {
     .join("");
   const streak = currentStreak();
   const lines = [
-    `⚽ Prem Killer — Daily #${num}`,
+    `⚽ Football Killer — Daily #${num}`,
     result.perfect
       ? `PERFECT ${result.score}/${DAILY_RUNGS} 🏆`
       : `Survived ${result.score}/${DAILY_RUNGS}` +

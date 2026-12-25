@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 
-const TITLE = "Football Killer — Daily Premier League Trivia Challenge";
+// Visible brand is "Football Killer" everywhere. "Premier League" stays only in
+// the search description/keywords (SERP text, not on-page branding) for ranking.
+const TITLE = "Football Killer — The Daily Football Trivia Challenge";
 const DESC =
-  "The daily Premier League trivia challenge. 10 clues, 3 lives, one shot — the same puzzle for everyone, every day. How many can you survive? Play free, build your streak and share your score.";
+  "The free daily football trivia challenge. 10 clues, 3 lives, one shot — the same Premier League puzzle for everyone, every day. How many can you survive? Build your streak and share your score.";
+const SOCIAL = "One football puzzle a day, the same for everyone. 10 clues, 3 lives — how far can you survive? Build your streak.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -15,13 +18,11 @@ export const metadata: Metadata = {
     "football quiz",
     "name the player",
     "football killer",
-    "prem killer",
     "daily trivia game",
   ],
   openGraph: {
     title: TITLE,
-    description:
-      "One Premier League puzzle a day, the same for everyone. 10 clues, 3 lives. How far can you survive? Build your streak.",
+    description: SOCIAL,
     type: "website",
     url: "/",
     siteName: "Football Killer",
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: TITLE,
-    description: "One Premier League puzzle a day, the same for everyone. 10 clues, 3 lives — how far can you survive?",
+    description: SOCIAL,
     images: ["/og-prem.png"],
   },
 };
@@ -38,7 +39,7 @@ export const metadata: Metadata = {
 const JSON_LD = {
   "@context": "https://schema.org",
   "@type": "Game",
-  name: "Football Killer — Daily Premier League Challenge",
+  name: "Football Killer — The Daily Football Challenge",
   url: "https://www.footballkiller.com/",
   description: DESC,
   genre: "Trivia",

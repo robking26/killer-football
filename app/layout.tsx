@@ -5,10 +5,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.footballkiller.com"),
-  title: "Football Killer — Daily Premier League Trivia Challenge",
-  description: "The daily Premier League trivia challenge. 10 clues, 3 lives, one shot — the same puzzle for everyone, every day. How many can you survive? Play free and share your score.",
-  openGraph: { title: "Football Killer — Daily Premier League Challenge", description: "One Premier League puzzle a day, the same for everyone. 10 clues, 3 lives — how far can you survive?", type: "website", images: ["/og-prem.png"] },
-  twitter: { card: "summary_large_image", title: "Football Killer — Daily Premier League Challenge", description: "One Premier League puzzle a day, the same for everyone. 10 clues, 3 lives — how far can you survive?", images: ["/og-prem.png"] },
+  title: "Football Killer — The Daily Football Trivia Challenge",
+  description: "The free daily football trivia challenge. 10 clues, 3 lives, one shot — the same Premier League puzzle for everyone, every day. How many can you survive? Play free and share your score.",
+  openGraph: { title: "Football Killer — The Daily Football Challenge", description: "One football puzzle a day, the same for everyone. 10 clues, 3 lives — how far can you survive?", type: "website", images: ["/og-prem.png"] },
+  twitter: { card: "summary_large_image", title: "Football Killer — The Daily Football Challenge", description: "One football puzzle a day, the same for everyone. 10 clues, 3 lives — how far can you survive?", images: ["/og-prem.png"] },
   // Stop iOS Safari auto-linking numbers/dates/etc. in the page text — that
   // mutates the server HTML before React hydrates and crashes on iPhone only.
   formatDetection: { telephone: false, date: false, address: false, email: false },

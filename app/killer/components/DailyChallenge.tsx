@@ -1,7 +1,7 @@
 "use client";
 // DailyChallenge — the whole game, stripped to one thing: today's puzzle.
 // Same 10-clue Premier League ladder for everyone, every day. 3 lives, one
-// shot. Built to be shared. Branding (Prem Killer) is untouched.
+// shot. Built to be shared. Branding is Football Killer — colours/fonts untouched.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import confetti from "canvas-confetti";
@@ -317,10 +317,10 @@ function TimerDriver({ startedAt, onExpire }: { startedAt: number; onExpire: () 
 }
 
 // ─── Shared brand bits ───────────────────────────────────────────────────────
-function Wordmark({ size = 60 }: { size?: number }) {
+function Wordmark() {
   return (
-    <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: size, letterSpacing: "-0.02em" }}>
-      <span className="pl-hero">Prem</span>
+    <h1 className="font-display font-black uppercase leading-none" style={{ fontSize: "clamp(40px, 12.5vw, 60px)", letterSpacing: "-0.02em" }}>
+      <span className="pl-hero">Football</span>
       <br />
       <span style={{ color: "#fff" }}>Killer</span>
     </h1>
@@ -400,7 +400,7 @@ function IntroView({
       </p>
       <Wordmark />
       <p className="font-body mt-4" style={{ fontSize: 14, color: "var(--text2)", maxWidth: 300 }}>
-        The same 10 Premier League clues for everyone, every day. 3 lives. One shot.
+        The same 10 clues for everyone, every day. 3 lives. One shot.
       </p>
 
       <div className="flex gap-2 mt-6">
